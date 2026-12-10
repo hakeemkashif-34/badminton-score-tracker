@@ -25,6 +25,10 @@ class GameOverError(Exception):
     """Raised when a point is recorded after the game has finished."""
 
 
+class NothingToUndoError(Exception):
+    """Raised when undo is pressed before any point has been played."""
+
+
 def other_player(player):
     if player == Player.A:
         return Player.B
@@ -35,6 +39,8 @@ class SinglesGame:
     def __init__(self, first_server):
         self.scores = {Player.A: 0, Player.B: 0}
         self.server = first_server
+        # One (scores, server) snapshot is saved before every point.
+        self.history = []
 
     def score_for(self, player):
         return self.scores[player]
@@ -69,5 +75,12 @@ class SinglesGame:
     def record_rally_won_by(self, rally_winner):
         if self.is_game_over:
             raise GameOverError("The game is over. Start a new game.")
+        self.history.append((dict(self.scores), self.server))
         self.scores[rally_winner] += 1
         self.server = rally_winner
+
+    def undo_last_point(self):
+        """Put the score and the server back to how they were before the last point."""
+        if not self.history:
+            raise NothingToUndoError("No points have been played yet.")
+        self.scores, self.server = self.history.pop()
