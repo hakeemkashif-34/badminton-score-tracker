@@ -21,3 +21,8 @@ dist/
 .vscode/
 .idea/
 .DS_Store
+
+# Camera calibration and recordings
+calibration/
+recordings/
+*.calibration.json
