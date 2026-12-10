@@ -6,6 +6,10 @@ other services, all drive a game through the same few methods.
 
 from enum import Enum
 
+POINTS_TO_WIN = 21
+WINNING_LEAD = 2
+MAXIMUM_POINTS = 30  # at 29-29 the next point wins
+
 
 class Player(Enum):
     A = "Player A"
@@ -15,6 +19,16 @@ class Player(Enum):
 class ServiceCourt(Enum):
     RIGHT = "right"
     LEFT = "left"
+
+
+class GameOverError(Exception):
+    """Raised when a point is recorded after the game has finished."""
+
+
+def other_player(player):
+    if player == Player.A:
+        return Player.B
+    return Player.A
 
 
 class SinglesGame:
@@ -33,6 +47,27 @@ class SinglesGame:
             return ServiceCourt.RIGHT
         return ServiceCourt.LEFT
 
+    @property
+    def winner(self):
+        """The player who has won the game, or None if it is still going."""
+        for player in (Player.A, Player.B):
+            player_score = self.scores[player]
+            opponent_score = self.scores[other_player(player)]
+            reached_cap = player_score == MAXIMUM_POINTS
+            won_with_lead = (
+                player_score >= POINTS_TO_WIN
+                and player_score - opponent_score >= WINNING_LEAD
+            )
+            if reached_cap or won_with_lead:
+                return player
+        return None
+
+    @property
+    def is_game_over(self):
+        return self.winner is not None
+
     def record_rally_won_by(self, rally_winner):
+        if self.is_game_over:
+            raise GameOverError("The game is over. Start a new game.")
         self.scores[rally_winner] += 1
         self.server = rally_winner
