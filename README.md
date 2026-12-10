@@ -4,8 +4,8 @@ An iPhone films a singles badminton court, a MacBook detects where the shuttle l
 
 ## Roadmap
 
-1. **Milestone 1 (current):** rules engine and a manual keyboard scoreboard. No camera or machine learning.
-2. Later: iPhone camera feed (`badminton_tracker/camera`).
+1. **Milestone 1:** rules engine and a manual keyboard scoreboard. No camera or machine learning.
+2. **Milestone 2 (current):** iPhone video into the Mac, court calibration, and mapping any point in the video to a real spot on the court. No machine learning.
 3. Later: shuttle landing detection (`badminton_tracker/detector`).
 4. Later: services that connect the detector to the rules engine (`badminton_tracker/services`).
 
@@ -20,9 +20,18 @@ badminton_tracker/
   scoreboard/scoreboard_window.py  Full-screen Tkinter scoreboard (keys and panels)
   scoreboard/theme.py           Player colours, court colours and fonts
   scoreboard/drawing.py         Canvas helpers: rounded boxes, colour blending, shuttle icon
-  camera/  detector/  services/ Placeholders for later milestones
+  court/geometry.py             Pixel to court metres, half, in/out, nearest line (pure, numpy only)
+  court/calibration.py          Saves and loads the 4 clicked corners as JSON
+  camera/video_source.py        iPhone camera or video file, camera listing
+  camera/recorder.py            Records the raw video to mp4
+  camera/camera_picker.py       Snapshot per camera, press a number to pick
+  camera/calibration_screen.py  Click the 4 court corners
+  camera/check_screen.py        Court lines over the video, click to locate a point
+  camera/app.py                 The camera window and its keys
+  detector/  services/          Placeholders for later milestones
 tests/                          pytest tests, one file per rule area
 run_scoreboard.py               Starts the scoreboard
+run_camera.py                   Starts the camera, calibration and check screen
 ```
 
 ## Rules handled
@@ -110,6 +119,73 @@ The voice and speaking rate are set in `badminton_tracker/config.py`:
 
 1. `PREFERRED_VOICE = "Evan (Enhanced)"`. If this voice isn't installed, the Mac's system default voice is used. To list the installed voices, run `say -v '?'`.
 2. `SPEAKING_RATE_WORDS_PER_MINUTE = 150`.
+
+## Run the camera
+
+The iPhone 14 connects to the MacBook through Continuity Camera and shows up as a webcam. Keep the iPhone near the Mac, on the same Apple ID, with Wi-Fi and Bluetooth on.
+
+```bash
+python run_camera.py
+```
+
+A window shows a snapshot from each camera with its number. Press the number of the iPhone.
+
+The first time you run it from a terminal, macOS asks for Camera access. If no cameras are found, turn on Camera access for your terminal app in System Settings, Privacy and Security, Camera, then restart the terminal.
+
+Other ways to start:
+
+| Command | What it does |
+| --- | --- |
+| `python run_camera.py --camera 1` | Use camera 1 and skip the picker |
+| `python run_camera.py --video match.mp4` | Use a recorded video instead of a camera. It loops at the end. |
+| `python run_camera.py --recalibrate` | Click the court corners again |
+
+The camera asks for 3840x2160 first, then 1920x1080. The resolution it really gives is shown in the status bar at the bottom of the window.
+
+### Calibration
+
+On the first run, click the 4 corners of the singles court, in this order:
+
+```
+1 +-----------+-----------+ 2
+  |  Player A |  Player B |
+4 +-----------+-----------+ 3
+          camera
+```
+
+1. Top-left (far left)
+2. Top-right (far right)
+3. Bottom-right (near right)
+4. Bottom-left (near left)
+
+The screen shows which corner to click next. `Backspace` undoes the last click and `Enter` saves.
+
+The court is 13.4 m long and 5.18 m wide, with the net in the middle of the length.
+
+The calibration is saved and used again next time:
+
+1. Live camera: `calibration/camera.json`
+2. Video file: next to the video, for example `match.calibration.json` for `match.mp4`
+
+A saved calibration is ignored if the video size changes. Both files are left out of git.
+
+### Check screen
+
+After calibration, the court lines are drawn over the video. If they sit on the real lines, the calibration is good. If not, press `C` and click the corners again.
+
+Click anywhere on the video to see where it is, for example "Player B's half, IN, 0.4 m from the nearest line." A point on a line counts as IN. The nearest line means the closest of the 4 singles boundary lines.
+
+| Key | Action |
+| --- | --- |
+| Click | Show where that point is on the court |
+| `C` | Redo the calibration |
+| `R` | Start or stop recording |
+| `Space` | Pause or resume |
+| `Q` or `Esc` | Quit |
+
+### Recording
+
+`R` records the raw video, without lines or text, to `recordings/YYYY-MM-DD_HH-MM-SS.mp4`. It works on both screens. Recordings use H.264 so they open in QuickTime, or mp4v if H.264 isn't available. The `recordings/` folder is left out of git.
 
 ## Run the tests
 
