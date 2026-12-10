@@ -32,7 +32,7 @@ def build_score_call(game):
     server = game.server
     receiver = other_player(server)
     score = spoken_score(game.score_for(server), game.score_for(receiver))
-    return f"{score}. {server.value} serves from the {game.service_court.value}."
+    return f"{score}. {server.value} serves from the {game.service_court.value} side."
 
 
 class Announcer:

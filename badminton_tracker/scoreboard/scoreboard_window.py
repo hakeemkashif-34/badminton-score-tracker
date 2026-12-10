@@ -150,7 +150,7 @@ class ScoreboardWindow:
             status = f"{winner.value} wins {self.game.score_for(winner)} to {loser_score}    (N = new game)"
         else:
             court = self.game.service_court.value.upper()
-            status = f"{self.game.server.value} serves from the {court}"
+            status = f"{self.game.server.value} serves from the {court} side"
         self.status_label.config(text=status)
 
 
