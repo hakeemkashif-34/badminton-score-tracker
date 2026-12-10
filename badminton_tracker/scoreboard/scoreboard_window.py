@@ -10,6 +10,7 @@ Keys:
 
 import tkinter as tk
 
+from badminton_tracker.rules.court_layout import Quadrant, serving_quadrant
 from badminton_tracker.rules.singles_game import (
     GameOverError,
     NothingToUndoError,
@@ -26,6 +27,14 @@ HINT_COLOUR = "#888888"
 FONT_FAMILY = "Helvetica"
 
 KEY_TO_PLAYER = {"a": Player.A, "b": Player.B}
+
+# (column, row) of each quadrant in the court diagram, as seen from the camera.
+QUADRANT_GRID_POSITION = {
+    Quadrant.TOP_LEFT: (0, 0),
+    Quadrant.TOP_RIGHT: (1, 0),
+    Quadrant.BOTTOM_LEFT: (0, 1),
+    Quadrant.BOTTOM_RIGHT: (1, 1),
+}
 
 
 class ScoreboardWindow:
@@ -47,7 +56,7 @@ class ScoreboardWindow:
 
     def build_layout(self):
         screen_height = self.root.winfo_screenheight()
-        score_font = (FONT_FAMILY, int(screen_height * 0.38), "bold")
+        score_font = (FONT_FAMILY, int(screen_height * 0.30), "bold")
         name_font = (FONT_FAMILY, int(screen_height * 0.06), "bold")
         status_font = (FONT_FAMILY, int(screen_height * 0.06))
         hint_font = (FONT_FAMILY, int(screen_height * 0.025))
@@ -65,6 +74,18 @@ class ScoreboardWindow:
             background=BACKGROUND_COLOUR, foreground=SERVER_COLOUR,
         )
         self.status_label.pack(side="bottom", pady=(0, 20))
+
+        # Small court diagram from the camera's view, sitting above the status line.
+        self.quadrant_width = int(screen_height * 0.14)
+        self.quadrant_height = int(screen_height * 0.06)
+        self.diagram_label_font = (FONT_FAMILY, int(screen_height * 0.022), "bold")
+        self.court_canvas = tk.Canvas(
+            self.root,
+            width=self.quadrant_width * 2 + 4,
+            height=self.quadrant_height * 3,
+            background=BACKGROUND_COLOUR, highlightthickness=0,
+        )
+        self.court_canvas.pack(side="bottom", pady=(0, 20))
 
         scores_frame = tk.Frame(self.root, background=BACKGROUND_COLOUR)
         scores_frame.pack(expand=True, fill="both")
@@ -127,7 +148,45 @@ class ScoreboardWindow:
         self.refresh_display()
         self.announcer.speak(build_score_call(self.game))
 
+    def draw_court(self, highlighted_quadrant):
+        """Draw the 4 quadrants as seen from the camera, filling the serving one."""
+        canvas = self.court_canvas
+        canvas.delete("all")
+        left_edge, top_edge = 2, 2
+
+        for quadrant, (column, row) in QUADRANT_GRID_POSITION.items():
+            x1 = left_edge + column * self.quadrant_width
+            y1 = top_edge + row * self.quadrant_height
+            x2 = x1 + self.quadrant_width
+            y2 = y1 + self.quadrant_height
+            is_highlighted = quadrant == highlighted_quadrant
+            canvas.create_rectangle(
+                x1, y1, x2, y2, width=2, outline=TEXT_COLOUR,
+                fill=SERVER_COLOUR if is_highlighted else BACKGROUND_COLOUR,
+            )
+            canvas.create_text(
+                (x1 + x2) / 2, (y1 + y2) / 2, text=str(quadrant.value),
+                font=self.diagram_label_font,
+                fill=BACKGROUND_COLOUR if is_highlighted else TEXT_COLOUR,
+            )
+
+        # The net runs down the middle, between Player A and Player B.
+        net_x = left_edge + self.quadrant_width
+        court_bottom = top_edge + 2 * self.quadrant_height
+        canvas.create_line(net_x, top_edge - 2, net_x, court_bottom + 2, width=5, fill=TEXT_COLOUR)
+
+        name_y = court_bottom + self.quadrant_height * 0.5
+        canvas.create_text(left_edge + self.quadrant_width / 2, name_y, text="A",
+                           font=self.diagram_label_font, fill=HINT_COLOUR)
+        canvas.create_text(left_edge + self.quadrant_width * 1.5, name_y, text="B",
+                           font=self.diagram_label_font, fill=HINT_COLOUR)
+
     def refresh_display(self):
+        highlighted_quadrant = None
+        if self.game is not None and not self.game.is_game_over:
+            highlighted_quadrant = serving_quadrant(self.game)
+        self.draw_court(highlighted_quadrant)
+
         if self.game is None:
             for player in (Player.A, Player.B):
                 self.score_labels[player].config(text="0", foreground=TEXT_COLOUR)
