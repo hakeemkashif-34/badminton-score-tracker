@@ -13,6 +13,7 @@ Keys:
     B    Player B won the point (or: Player B serves first)
     U    Undo the last point
     N    New game
+    H    Show or hide the controls panel (or click the Controls button)
     Esc  Quit
 """
 
@@ -35,6 +36,15 @@ from badminton_tracker.scoreboard.drawing import (
 )
 
 KEY_TO_PLAYER = {"a": Player.A, "b": Player.B}
+
+# (key, description, colour) for each line of the controls panel.
+CONTROLS_LIST = [
+    ("A", "Player A's point", theme.PLAYER_COLOURS[Player.A]),
+    ("B", "Player B's point", theme.PLAYER_COLOURS[Player.B]),
+    ("U", "Undo", theme.TEXT),
+    ("N", "New game", theme.TEXT),
+    ("Esc", "Quit", theme.TEXT),
+]
 
 # Real court size in metres. Seen from the camera, the length runs left to right.
 COURT_LENGTH = 13.4
@@ -60,6 +70,7 @@ class ScoreboardWindow:
         self.root = root
         self.announcer = announcer
         self.game = None  # None means we are waiting to choose the first server
+        self.controls_are_open = False
 
         self.root.title("Badminton Score Tracker")
         self.root.configure(background=theme.BACKGROUND)
@@ -72,6 +83,11 @@ class ScoreboardWindow:
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda event: self.redraw())
         self.root.bind("<Key>", self.on_key_press)
+
+        # Canvas items tagged "controls_button" act as one clickable button.
+        self.canvas.tag_bind("controls_button", "<Button-1>", lambda event: self.toggle_controls())
+        self.canvas.tag_bind("controls_button", "<Enter>", lambda event: self.canvas.config(cursor="hand2"))
+        self.canvas.tag_bind("controls_button", "<Leave>", lambda event: self.canvas.config(cursor=""))
 
         self.redraw()
 
@@ -89,6 +105,12 @@ class ScoreboardWindow:
             self.record_point(KEY_TO_PLAYER[key])
         elif key == "u":
             self.undo_point()
+        elif key == "h":
+            self.toggle_controls()
+
+    def toggle_controls(self):
+        self.controls_are_open = not self.controls_are_open
+        self.redraw()
 
     def start_new_game(self):
         self.game = None
@@ -155,6 +177,9 @@ class ScoreboardWindow:
         self.draw_score_panel(panel_left, score_top, panel_right, score_bottom)
         self.draw_court_panel(panel_left, court_top, panel_right, court_bottom)
         self.draw_message_panel(panel_left, message_top, panel_right, message_bottom)
+        self.draw_controls_button(panel_right, message_bottom + gap)
+        if self.controls_are_open:
+            self.draw_controls_panel(screen_width / 2, (court_top + court_bottom) / 2)
 
     def draw_panel_box(self, x1, y1, x2, y2):
         rounded_rectangle(
@@ -341,6 +366,53 @@ class ScoreboardWindow:
             centre_x, centre_y, text=f"{server.value} serves from the {side} side",
             font=message_font, fill=theme.PLAYER_COLOURS[server],
         )
+
+    def draw_controls_button(self, right_x, top_y):
+        """A small rounded button in the bottom-right corner, lined up with the panels."""
+        unit = self.unit
+        button_width, button_height = 15 * unit, 4.2 * unit
+        label = "Hide controls" if self.controls_are_open else "Controls"
+        rounded_rectangle(
+            self.canvas, right_x - button_width, top_y, right_x, top_y + button_height, button_height / 2,
+            fill=theme.PANEL_FILL, outline=theme.MUTED_TEXT if self.controls_are_open else theme.PANEL_BORDER,
+            width=1, tags="controls_button",
+        )
+        self.canvas.create_text(
+            right_x - button_width / 2, top_y + button_height / 2, text=label,
+            font=theme.font(1.9 * unit, "bold"), fill=theme.MUTED_TEXT, tags="controls_button",
+        )
+
+    def draw_controls_panel(self, centre_x, centre_y):
+        """The list of keys, in a rounded box drawn on top of the court."""
+        canvas = self.canvas
+        unit = self.unit
+        row_height = 6.2 * unit
+        panel_width = 44 * unit
+        panel_height = 11 * unit + row_height * len(CONTROLS_LIST)
+        left = centre_x - panel_width / 2
+        top = centre_y - panel_height / 2
+
+        # A soft shadow, then the panel itself.
+        rounded_rectangle(canvas, left - unit, top - unit, left + panel_width + unit, top + panel_height + unit,
+                          3.5 * unit, fill=theme.BACKGROUND, outline="")
+        rounded_rectangle(canvas, left, top, left + panel_width, top + panel_height, 2.5 * unit,
+                          fill="#15151a", outline=theme.MUTED_TEXT, width=1)
+        canvas.create_text(centre_x, top + 4.2 * unit, text="Controls",
+                           font=theme.font(3 * unit, "bold"), fill=theme.TEXT)
+
+        key_cap_width, key_cap_height = 8 * unit, 4.4 * unit
+        key_cap_left = left + 5 * unit
+        for row, (key_label, description, colour) in enumerate(CONTROLS_LIST):
+            row_middle_y = top + 9 * unit + row_height * (row + 0.5)
+            rounded_rectangle(
+                canvas, key_cap_left, row_middle_y - key_cap_height / 2,
+                key_cap_left + key_cap_width, row_middle_y + key_cap_height / 2, 0.9 * unit,
+                fill=theme.PANEL_FILL, outline=colour, width=0.25 * unit,
+            )
+            canvas.create_text(key_cap_left + key_cap_width / 2, row_middle_y, text=key_label,
+                               font=theme.font(2.2 * unit, "bold"), fill=colour)
+            canvas.create_text(key_cap_left + key_cap_width + 3 * unit, row_middle_y, text=description,
+                               font=theme.font(2.6 * unit), fill=colour, anchor="w")
 
     def draw_centred_message_parts(self, centre_x, centre_y, parts):
         """Draw pieces of text in different styles side by side, centred as one line."""
