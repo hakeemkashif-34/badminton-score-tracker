@@ -17,7 +17,9 @@ badminton_tracker/
   rules/court_layout.py         Serving quadrant as seen from the camera
   config.py                     Voice and speaking rate settings
   scoreboard/announcer.py       Builds the spoken score call and runs macOS "say"
-  scoreboard/scoreboard_window.py  Full-screen Tkinter scoreboard
+  scoreboard/scoreboard_window.py  Full-screen Tkinter scoreboard (keys and panels)
+  scoreboard/theme.py           Player colours, court colours and fonts
+  scoreboard/drawing.py         Canvas helpers: rounded boxes, colour blending, shuttle icon
   camera/  detector/  services/ Placeholders for later milestones
 tests/                          pytest tests, one file per rule area
 run_scoreboard.py               Starts the scoreboard
@@ -53,7 +55,7 @@ Seen from the camera, which sits below the bottom edge of the image, the net run
 | Player B | left | 4 |
 | Player B | right | 2 |
 
-The scoreboard draws this diagram and fills the quadrant the server should serve from.
+The scoreboard draws the court this way and fills the server's service court (the quadrant they serve from) in their colour.
 
 ## Setup
 
@@ -89,7 +91,16 @@ python run_scoreboard.py
 | `B` | Player B won the point (at the start: Player B serves first) |
 | `U` | Undo the last point |
 | `N` | New game |
+| `H` | Show or hide the controls panel (same as the Controls button, bottom right) |
 | `Esc` | Quit |
+
+The screen has 3 panels, top to bottom:
+
+1. **Score:** a card per player. Player A is blue and Player B is orange. The server's card glows and shows a SERVING badge.
+2. **Court:** the court from the camera's view, drawn to real proportions. The serving quadrant is filled in the server's colour, with a shuttle in it.
+3. **Message:** who serves from which side, or who won the game.
+
+The layout scales to the screen height and stays centred on any screen size.
 
 After every point the score is spoken with the macOS `say` command, server's score first, for example "11 to 10. Player A serves from the left side." Zero is called "love" ("Love all", "1, love"), and tied scores use "all" ("5 all"). When the game ends it says the winner, for example "Game. Player A wins, 21 to 18." On a computer without `say`, the sentence is printed instead.
 
