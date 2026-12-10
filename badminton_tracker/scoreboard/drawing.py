@@ -16,18 +16,20 @@ def rounded_rectangle(canvas, x1, y1, x2, y2, radius, **options):
     """Draw a rectangle with rounded corners.
 
     Tkinter has no rounded rectangle, so this draws a smoothed polygon.
-    Each corner point is listed twice, which keeps the straight edges
-    straight and only rounds the corners.
+    With smoothing on, Tk curves around each corner point, starting halfway
+    along the edges next to it. Placing points 2 * radius from each corner
+    gives a curve of about that radius, and the edges stay straight.
     """
-    radius = min(radius, (x2 - x1) / 2, (y2 - y1) / 2)
+    # Whole pixels keep the straight edges from wobbling by a pixel.
+    x1, y1, x2, y2 = round(x1), round(y1), round(x2), round(y2)
+    offset = round(min(2 * radius, (x2 - x1) / 2, (y2 - y1) / 2))
     points = [
-        x1 + radius, y1, x2 - radius, y1,
-        x2, y1, x2, y1 + radius,
-        x2, y2 - radius, x2, y2,
-        x2 - radius, y2, x1 + radius, y2,
-        x1, y2, x1, y2 - radius,
-        x1, y1 + radius, x1, y1,
+        x1 + offset, y1, x2 - offset, y1, x2, y1,
+        x2, y1 + offset, x2, y2 - offset, x2, y2,
+        x2 - offset, y2, x1 + offset, y2, x1, y2,
+        x1, y2 - offset, x1, y1 + offset, x1, y1,
     ]
+    options.setdefault("joinstyle", "round")  # avoids small spikes on thick borders
     return canvas.create_polygon(points, smooth=True, **options)
 
 
