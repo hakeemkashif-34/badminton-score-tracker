@@ -6,31 +6,31 @@ An iPhone watches a singles game, the laptop decides who won each rally, then tr
 
 The scoring and serving rules, built test-first, plus a scoreboard that speaks the score out loud and highlights which side is serving. The video shows a full game to 21.
 
-{{SCOREBOARD_VIDEO}}
+https://github.com/user-attachments/assets/531bc82f-af49-4d8a-9720-1ba69918a50e
 
 ## 📐 Milestone 2: Court Calibration
 
 An iPhone films the court, I click its 4 corners, and the app maps any spot to Player A's or Player B's half, IN or OUT. I used a taped court in my basement as the demo.
 
-{{CALIBRATION_VIDEO}}
+https://github.com/user-attachments/assets/9667e34e-237f-43b0-bc2f-344f443cf421
 
 ## 🎥 Milestone 3: Film and Label
 
 I recorded myself dropping shuttles all over the court, cut the video into photos, then drew a box around every shuttle on the floor. The boxes teach the model what a shuttle looks like.
 
-{{DROPPING_VIDEO}}
+https://github.com/user-attachments/assets/16f93884-94df-4a02-ab68-3064a84266fd
 
-![Labelling screen]({{LABELLING_SCREENSHOT}})
+![Labelling screen](https://github.com/user-attachments/assets/52256e1c-4754-4901-bf0d-0bb52c5b9e79)
 
 ## 🎯 Milestone 4: Shuttle Detector
 
 I fine-tuned a small YOLO model on my labelled photos, on my MacBook's GPU, in about 12 minutes. The screenshot shows training: each pass it checks itself on photos it never trained on.
 
-![Training]({{TRAINING_SCREENSHOT}})
+![Training](https://github.com/user-attachments/assets/6ef6b605-c0b8-4b78-886c-5e5742973a82)
 
 It found 10 of 11 shuttles in the test photos, and 20 of 20 in a live test with 0 wrong boxes.
 
-{{LIVE_VIDEO}}
+https://github.com/user-attachments/assets/4e336baf-8752-46cd-8564-938ab48a7f5c
 
 ## Next
 
