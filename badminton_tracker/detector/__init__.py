@@ -1,1 +1,1 @@
-"""Shuttle landing detection. Planned for a later milestone."""
+"""Finds shuttles lying still on the floor with a fine-tuned YOLO model."""

@@ -29,3 +29,8 @@ recordings/
 
 # Labelled frames for YOLO
 dataset/
+
+# Trained models and Ultralytics output (weights stay out of git)
+models/
+runs/
+*.pt
