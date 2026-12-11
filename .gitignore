@@ -26,3 +26,6 @@ dist/
 calibration/
 recordings/
 *.calibration.json
+
+# Labelled frames for YOLO
+dataset/
