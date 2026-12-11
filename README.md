@@ -6,8 +6,8 @@ An iPhone films a singles badminton court, a MacBook detects where the shuttle l
 
 1. **Milestone 1:** rules engine and a manual keyboard scoreboard. No camera or machine learning.
 2. **Milestone 2:** iPhone video into the Mac, court calibration, and mapping any point in the video to a real spot on the court. No machine learning.
-3. **Milestone 3 (current):** turn recordings into labelled frames of shuttles on the floor, in YOLO format.
-4. **Milestone 4:** fine-tune YOLO to find a shuttle lying still on the floor (`badminton_tracker/detector`).
+3. **Milestone 3:** turn recordings into labelled frames of shuttles on the floor, in YOLO format.
+4. **Milestone 4 (current):** fine-tune YOLO to find a shuttle lying still on the floor (`badminton_tracker/detector`).
 5. Later: services that connect the detector to the rules engine (`badminton_tracker/services`).
 
 ## Project layout
@@ -34,13 +34,19 @@ badminton_tracker/
   dataset/progress.py           Which frames are labelled, so labelling resumes
   dataset/split.py              Train/val split by video, writes data.yaml
   dataset/label_screen.py       The labelling window
-  detector/  services/          Placeholders for later milestones
+  detector/detector.py          Loads models/shuttle.pt, returns shuttle boxes for a frame
+  detector/matching.py          Found / missed / false alarm counts, box overlap (IoU)
+  detector/device.py            Apple GPU (mps) if available, else CPU
+  services/                     Placeholder for a later milestone
 tests/                          pytest tests, one file per rule area
 run_scoreboard.py               Starts the scoreboard
 run_camera.py                   Starts the camera, calibration and check screen
 run_extract.py                  Saves frames from recordings/ for labelling
 run_label.py                    Opens the labelling window
 run_split.py                    Splits labelled frames into train and val
+run_train.py                    Trains the shuttle detector, saves models/shuttle.pt
+run_evaluate.py                 Scores the model on the val frames, saves examples
+run_detect.py                   Shows the model's boxes on live video
 ```
 
 ## Rules handled
@@ -243,6 +249,44 @@ dataset/
 ```
 
 `recordings/` and `dataset/` are not stored in git.
+
+## Train the shuttle detector
+
+1. Train. The first run downloads the small pretrained model `yolo26n.pt`.
+
+```bash
+python run_train.py
+```
+
+   a) `--epochs 50` trains for fewer passes. Training also stops by itself if val hasn't improved for 30 epochs.
+   b) `--imgsz 960` is faster and uses less memory, but small shuttles get harder to see. The default is 1280.
+   c) `--batch 2` if the Mac runs out of memory.
+   d) `--device cpu` if Apple's GPU (mps) gives errors.
+   e) The best weights are copied to `models/shuttle.pt`. Ultralytics' own output goes to `runs/`.
+
+2. Measure it on the val frames:
+
+```bash
+python run_evaluate.py
+```
+
+   It prints how many shuttles it found, how many it missed, and how many boxes it drew on something that wasn't a shuttle, then precision, recall and mAP50. Example images go to `models/examples/`: green is the model's box, yellow is your label. Frames with mistakes come first.
+
+   a) `--conf 0.4` only counts boxes the model is at least 40% sure of.
+   b) `--iou 0.3` accepts a looser box as a find. The default 0.5 is the same rule mAP50 uses.
+
+3. Watch it live:
+
+```bash
+python run_detect.py
+```
+
+   a) `--camera 1` or `--video recordings/a.mp4`, same as `run_camera.py`.
+   b) `Q` or `Esc` quits.
+
+Use the same `--imgsz` for all 3 commands. When the dataset changes, run `run_split.py` and then these 3 commands again.
+
+`models/`, `runs/` and `.pt` files are not stored in git.
 
 ## Run the tests
 
