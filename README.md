@@ -5,9 +5,10 @@ An iPhone films a singles badminton court, a MacBook detects where the shuttle l
 ## Roadmap
 
 1. **Milestone 1:** rules engine and a manual keyboard scoreboard. No camera or machine learning.
-2. **Milestone 2 (current):** iPhone video into the Mac, court calibration, and mapping any point in the video to a real spot on the court. No machine learning.
-3. Later: shuttle landing detection (`badminton_tracker/detector`).
-4. Later: services that connect the detector to the rules engine (`badminton_tracker/services`).
+2. **Milestone 2:** iPhone video into the Mac, court calibration, and mapping any point in the video to a real spot on the court. No machine learning.
+3. **Milestone 3 (current):** turn recordings into labelled frames of shuttles on the floor, in YOLO format.
+4. **Milestone 4:** fine-tune YOLO to find a shuttle lying still on the floor (`badminton_tracker/detector`).
+5. Later: services that connect the detector to the rules engine (`badminton_tracker/services`).
 
 ## Project layout
 
@@ -28,10 +29,18 @@ badminton_tracker/
   camera/calibration_screen.py  Click the 4 court corners
   camera/check_screen.py        Court lines over the video, click to locate a point
   camera/app.py                 The camera window and its keys
+  dataset/frames.py             Saves every Nth video frame as a JPG
+  dataset/yolo_labels.py        Box to YOLO label line and back
+  dataset/progress.py           Which frames are labelled, so labelling resumes
+  dataset/split.py              Train/val split by video, writes data.yaml
+  dataset/label_screen.py       The labelling window
   detector/  services/          Placeholders for later milestones
 tests/                          pytest tests, one file per rule area
 run_scoreboard.py               Starts the scoreboard
 run_camera.py                   Starts the camera, calibration and check screen
+run_extract.py                  Saves frames from recordings/ for labelling
+run_label.py                    Opens the labelling window
+run_split.py                    Splits labelled frames into train and val
 ```
 
 ## Rules handled
@@ -186,6 +195,54 @@ Click anywhere on the video to see where it is, for example "Player B's half, IN
 ### Recording
 
 `R` records the raw video, without lines or text, to `recordings/YYYY-MM-DD_HH-MM-SS.mp4`. It works on both screens. Recordings use H.264 so they open in QuickTime, or mp4v if H.264 isn't available. The `recordings/` folder is left out of git.
+
+## Make the shuttle dataset
+
+1. Record at the court with `run_camera.py` and R. Videos go to `recordings/`.
+2. Save every 15th frame of every video:
+
+```bash
+python run_extract.py
+```
+
+   a) `--every 30` saves fewer frames.
+   b) `python run_extract.py recordings/a.mp4 recordings/b.mp4` uses only those videos.
+   c) Running it again skips frames already saved.
+3. Label the frames:
+
+```bash
+python run_label.py
+```
+
+| Key | Action |
+| --- | --- |
+| Click and drag | Draw a box around a shuttle. More than 1 is fine. |
+| Enter | Save and next |
+| N | No shuttle in this frame (saves an empty label) |
+| Backspace | Undo last box |
+| S | Skip without saving. It comes back next time. |
+| Q | Quit. Reopen to pick up where you left off. |
+
+4. Split into train and val (80/20) and write `dataset/data.yaml`:
+
+```bash
+python run_split.py
+```
+
+   a) Frames from the same video stay together. With only 1 video, its last 20% of frames go to val.
+   b) Run it again after labelling more frames.
+
+Folder layout:
+
+```
+dataset/
+  images/unlabelled/  labels/unlabelled/   every extracted frame and its label
+  images/train/       labels/train/        made by run_split.py
+  images/val/         labels/val/
+  data.yaml
+```
+
+`recordings/` and `dataset/` are not stored in git.
 
 ## Run the tests
 
