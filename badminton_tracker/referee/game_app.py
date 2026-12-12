@@ -29,7 +29,9 @@ import cv2
 from badminton_tracker.camera.calibration_screen import CalibrationScreen
 from badminton_tracker.camera.camera_picker import pick_camera
 from badminton_tracker.camera.display import (
+    FONT,
     GREEN,
+    RED,
     YELLOW,
     fit_for_window,
     fit_to_window,
@@ -308,6 +310,11 @@ class GameApp:
             cv2.line(image, fit.to_canvas(start), fit.to_canvas(end), GREEN,
                      screen_px(COURT_LINE_SCREEN_PX, fit), cv2.LINE_AA)
 
+        # Where the shuttle first touched the floor: the call is made from here.
+        contact = self.referee.contact
+        if contact is not None:
+            cv2.circle(image, fit.to_canvas(contact), screen_px(4, fit), RED, cv2.FILLED, cv2.LINE_AA)
+
         best = max(detections, key=lambda d: d.confidence, default=None)
         if best is not None:
             top_left = fit.to_canvas((best.x1, best.y1))
@@ -316,8 +323,13 @@ class GameApp:
 
             seconds_left = self.referee.seconds_left
             if seconds_left is not None:
-                label(image, f"{seconds_left:.1f}",
-                      (bottom_right[0] + round(6 * ui), top_left[1] - round(10 * ui)),
+                text = f"{seconds_left:.1f}"
+                # Right of the box, or left of it if it would run off the picture.
+                (text_w, _), _ = cv2.getTextSize(text, FONT, 0.8 * ui, max(1, round(2 * ui)))
+                x = bottom_right[0] + round(6 * ui)
+                if x + text_w + round(12 * ui) > image.shape[1]:
+                    x = top_left[0] - round(18 * ui) - text_w
+                label(image, text, (x, top_left[1] - round(10 * ui)),
                       size=0.8, colour=YELLOW, thickness=2, ui_scale=ui)
         if self.waiting_for_toss:
             label(image, "PAUSED", (round(10 * ui), round(10 * ui)), size=0.6, ui_scale=ui)

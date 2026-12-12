@@ -10,6 +10,11 @@ class AutoReferee:
         self.tracker = StillShuttleTracker()
 
     @property
+    def contact(self):
+        """Where the shuttle first touched the floor (pixels), or None."""
+        return self.tracker.contact
+
+    @property
     def seconds_left(self):
         """Countdown while the shuttle is still, else None."""
         return self.tracker.seconds_left
@@ -22,4 +27,4 @@ class AutoReferee:
         landing = self.tracker.update(detections, time)
         if landing is None:
             return None
-        return decide_rally(self.homography, landing.spot)
+        return decide_rally(self.homography, landing.contact, landing.spot)
