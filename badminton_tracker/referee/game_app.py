@@ -96,7 +96,7 @@ def calibration_file_for(video_path):
 
 
 def calibrate(source, calibration_path):
-    """Click the 4 court corners and press Enter. The homography, or None on Q."""
+    """Click the 4 court corners and press Enter. The homography, or None on Esc."""
     screen = CalibrationScreen()
     view = {"scale": 1.0}
 
@@ -113,13 +113,13 @@ def calibrate(source, calibration_path):
                 return None
             image, view["scale"] = fit_to_window(frame)
             screen.render(image, view["scale"])
-            status_bar(image, f"{screen.keys_help}   Q quit", recording=False)
+            status_bar(image, f"{screen.keys_help}   Esc quit", recording=False)
             cv2.imshow(CALIBRATE_WINDOW, image)
 
             key = cv2.waitKey(1) & 0xFF
             if cv2.getWindowProperty(CALIBRATE_WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 return None
-            if key in (27, ord("q")):
+            if key == 27:
                 return None
             homography = screen.on_key(key)
             if homography is not None:
@@ -153,10 +153,9 @@ class GameApp:
         self.scoreboard.waiting_message = [
             ("Press ", theme.TEXT), ("F", theme.KEY_HIGHLIGHT), (" to flip a coin", theme.TEXT),
         ]
-        # V and Q only exist here, so add them to the H controls panel, before Esc.
+        # V only exists here, so add it to the H controls panel, before Esc.
         self.scoreboard.controls.insert(-1, ("V", "Split / full-screen score", theme.TEXT))
-        self.scoreboard.controls.insert(-1, ("Q", "Quit", theme.TEXT))
-        # Replace the scoreboard's own key handler so Q quits here too.
+        # Replace the scoreboard's own key handler, so keys typed in either window do the same.
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
         root.protocol("WM_DELETE_WINDOW", self.quit)
         self.open_camera_window()
@@ -198,7 +197,7 @@ class GameApp:
         return self.scoreboard.game is None
 
     def handle_key(self, key):
-        if key in ("q", "escape"):
+        if key == "escape":
             self.quit()
         elif key == "f" and self.waiting_for_toss:
             self.flip_coin()
