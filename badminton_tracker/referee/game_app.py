@@ -28,6 +28,7 @@ import cv2
 
 from badminton_tracker.camera.calibration_screen import CalibrationScreen
 from badminton_tracker.camera.camera_picker import pick_camera
+from badminton_tracker.camera.mac_cameras import iphone_cameras, list_mac_cameras
 from badminton_tracker.camera.display import (
     FONT,
     GREEN,
@@ -77,16 +78,37 @@ def open_source(camera_index, video_path):
     if video_path:
         return VideoSource.from_file(video_path)
     if camera_index is None:
-        cameras = find_cameras()
-        if not cameras:
-            sys.exit(
-                "No cameras found. On a Mac, check that your terminal has Camera "
-                "access in System Settings, Privacy and Security."
-            )
-        camera_index = pick_camera(cameras)
-        if camera_index is None:
-            sys.exit()
+        camera_index = find_iphone_camera()
     return VideoSource.from_camera(camera_index)
+
+
+def find_iphone_camera():
+    """The iPhone's camera number. Uses it straight away if there is one
+    iPhone, shows the picker if there are several, stops if there is none."""
+    try:
+        iphones = iphone_cameras(list_mac_cameras())
+    except ImportError:
+        sys.exit("Can't read the Mac's camera names. Run: pip install -r requirements.txt")
+    if not iphones:
+        sys.exit(
+            "No iPhone camera found. Unlock the iPhone, put it near the Mac with "
+            "Wi-Fi and Bluetooth on, then try again."
+        )
+    if len(iphones) == 1:
+        number, name = iphones[0]
+        print(f"Using {name} (camera {number}).")
+        return number
+
+    cameras = find_cameras(indices=[number for number, _ in iphones])
+    if not cameras:
+        sys.exit(
+            "The iPhone camera gave no picture. Check that your terminal has Camera "
+            "access in System Settings, Privacy and Security."
+        )
+    number = pick_camera(cameras)
+    if number is None:
+        sys.exit()
+    return number
 
 
 def calibration_file_for(video_path):

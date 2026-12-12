@@ -19,10 +19,12 @@ def _camera_backend():
     return cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_ANY
 
 
-def find_cameras(max_index=6):
-    """[(index, snapshot frame)] for every camera that gives a picture."""
+def find_cameras(max_index=6, indices=None):
+    """[(index, snapshot frame)] for every camera that gives a picture.
+
+    indices limits the search to those camera numbers."""
     found = []
-    for index in range(max_index):
+    for index in (range(max_index) if indices is None else indices):
         capture = cv2.VideoCapture(index, _camera_backend())
         if capture.isOpened():
             frame = None
