@@ -388,19 +388,27 @@ class ScoreboardWindow:
             draw(max_width / total_width)
 
     def draw_controls_button(self, layout):
-        """A rounded button in the bottom-right corner: left half blue, right half orange."""
+        """A dark rounded button in the bottom-right corner. Its border is
+        blue on the left half and orange on the right half."""
         canvas = self.canvas
-        x1, y1, x2, y2 = layout.button
-        radius = (y2 - y1) / 2
+        x1, y1, x2, y2 = (round(v) for v in layout.button)
         middle = round((x1 + x2) / 2)
+        corner = round(min((x2 - x1) / 2, (y2 - y1) / 2))
+        border_width = 0.45 * self.unit  # the same as a highlighted score card's border
         label = "Hide controls" if self.controls_are_open else "Controls"
-        # A blue pill, then an orange pill over the right half, squared off at the middle.
-        rounded_rectangle(canvas, x1, y1, x2, y2, radius,
-                          fill=theme.PLAYER_COLOURS[Player.A], outline="", tags="controls_button")
-        rounded_rectangle(canvas, middle, y1, x2, y2, radius,
-                          fill=theme.PLAYER_COLOURS[Player.B], outline="", tags="controls_button")
-        canvas.create_rectangle(middle, round(y1), middle + radius, round(y2),
-                                fill=theme.PLAYER_COLOURS[Player.B], outline="", tags="controls_button")
+
+        rounded_rectangle(canvas, x1, y1, x2, y2, corner / 2,
+                          fill=theme.PANEL_FILL, outline="", tags="controls_button")
+        # Each half of the border is one smoothed line, curved at the end like rounded_rectangle.
+        for colour, end_x, inner_x in (
+            (theme.PLAYER_COLOURS[Player.A], x1, x1 + corner),
+            (theme.PLAYER_COLOURS[Player.B], x2, x2 - corner),
+        ):
+            canvas.create_line(
+                middle, y1, inner_x, y1, end_x, y1, end_x, y1 + corner,
+                end_x, y2 - corner, end_x, y2, inner_x, y2, middle, y2,
+                smooth=True, fill=colour, width=border_width, joinstyle="round", tags="controls_button",
+            )
         canvas.create_text(
             *layout.button.centre, text=label,
             font=theme.font(layout.button_font, "bold"), fill=theme.TEXT, tags="controls_button",
