@@ -23,7 +23,16 @@ import cv2
 
 from badminton_tracker.camera.calibration_screen import CalibrationScreen
 from badminton_tracker.camera.camera_picker import pick_camera
-from badminton_tracker.camera.display import GREEN, YELLOW, fit_to_window, label, status_bar, to_screen
+from badminton_tracker.camera.display import (
+    GREEN,
+    YELLOW,
+    fit_for_window,
+    fit_to_window,
+    label,
+    render_fit,
+    screen_px,
+    status_bar,
+)
 from badminton_tracker.camera.video_source import VideoSource, find_cameras
 from badminton_tracker.court.calibration import save_calibration
 from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel
@@ -37,11 +46,15 @@ from badminton_tracker.scoreboard.scoreboard_window import ScoreboardWindow
 WINDOW = "Badminton game"
 CALIBRATE_WINDOW = "Calibrate the court"
 CAMERA_CALIBRATION_FILE = Path("calibration/camera.json")
-# Small enough to sit beside the scoreboard on a MacBook Air screen.
-VIDEO_WINDOW_SIZE = (720, 405)
+# The camera window starts at this share of the screen width, and the
+# scoreboard takes the rest. Both can be dragged to any size.
+VIDEO_WINDOW_SHARE = 2 / 3
+# A Retina screen has 2 real pixels per point. The picture is made at the
+# window's real pixel size, so macOS shows it without stretching it.
+PIXELS_PER_POINT = 2
 KEYS_HELP = "A point A   B point B   U undo   N new game   Q quit"
-# Thick enough to see on a blurry video, in the video window's pixels.
-COURT_LINE_THICKNESS = 3
+# How thick the court lines look on screen, whatever the window size.
+COURT_LINE_SCREEN_PX = 2
 TOSS_RESULT_SECONDS = 4
 PAUSED_TICK_MS = 30
 
@@ -120,13 +133,22 @@ class GameApp:
         self.frame = source.first_frame
         self.toss_result = None  # (text, time shown) after a flip
 
-        self.scoreboard = ScoreboardWindow(root, Announcer(), fullscreen=False)
+        screen_w = root.winfo_screenwidth()
+        video_w = round(screen_w * VIDEO_WINDOW_SHARE)
+        frame_w, frame_h = source.frame_size
+        self.window_size = (video_w, round(video_w * frame_h / frame_w))
+
+        self.scoreboard = ScoreboardWindow(root, Announcer(), fullscreen=False,
+                                           window_width=screen_w - video_w)
         self.scoreboard.waiting_message = "Press F to flip a coin"
         # Replace the scoreboard's own key handler so Q quits here too.
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
         root.protocol("WM_DELETE_WINDOW", self.quit)
 
-        cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
+        # Drag the window to any size. The picture is padded with black to
+        # the window's shape (see show), so it is never squashed.
+        cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO)
+        cv2.resizeWindow(WINDOW, *self.window_size)
         cv2.moveWindow(WINDOW, 0, 0)
 
     def run(self):
@@ -221,30 +243,46 @@ class GameApp:
         else:
             self.scoreboard.record_point(call.winner)
 
+    def current_window_size(self):
+        """The camera window's picture area in points, after any dragging."""
+        try:
+            _, _, width, height = cv2.getWindowImageRect(WINDOW)
+        except cv2.error:
+            return self.window_size
+        if width < 50 or height < 50:
+            return self.window_size
+        return (width, height)
+
     def show(self, frame, detections):
-        image, scale = fit_to_window(frame, VIDEO_WINDOW_SIZE)
+        fit = fit_for_window((frame.shape[1], frame.shape[0]), self.current_window_size(), PIXELS_PER_POINT)
+        image = render_fit(frame, fit)
+        ui = fit.ui_scale
+
         for start, end in self.court_lines_px:
-            cv2.line(image, to_screen(start, scale), to_screen(end, scale), GREEN,
-                     COURT_LINE_THICKNESS, cv2.LINE_AA)
+            cv2.line(image, fit.to_canvas(start), fit.to_canvas(end), GREEN,
+                     screen_px(COURT_LINE_SCREEN_PX, fit), cv2.LINE_AA)
 
         best = max(detections, key=lambda d: d.confidence, default=None)
         if best is not None:
-            top_left = to_screen((best.x1, best.y1), scale)
-            bottom_right = to_screen((best.x2, best.y2), scale)
-            cv2.rectangle(image, top_left, bottom_right, GREEN, 2)
+            top_left = fit.to_canvas((best.x1, best.y1))
+            bottom_right = fit.to_canvas((best.x2, best.y2))
+            cv2.rectangle(image, top_left, bottom_right, GREEN, screen_px(2, fit))
 
             seconds_left = self.referee.seconds_left
             if seconds_left is not None:
-                label(image, f"{seconds_left:.1f}", (bottom_right[0] + 6, top_left[1] - 10),
-                      size=0.8, colour=YELLOW, thickness=2)
+                label(image, f"{seconds_left:.1f}",
+                      (bottom_right[0] + round(6 * ui), top_left[1] - round(10 * ui)),
+                      size=0.8, colour=YELLOW, thickness=2, ui_scale=ui)
         if self.waiting_for_toss:
-            label(image, "PAUSED", (10, 10), size=0.6)
-            label(image, TOSS_PROMPT, (10, 44), size=0.6, colour=YELLOW, thickness=2)
+            label(image, "PAUSED", (round(10 * ui), round(10 * ui)), size=0.6, ui_scale=ui)
+            label(image, TOSS_PROMPT, (round(10 * ui), round(44 * ui)), size=0.6,
+                  colour=YELLOW, thickness=2, ui_scale=ui)
         elif self.toss_result is not None:
             text, shown_at = self.toss_result
             if time.monotonic() - shown_at < TOSS_RESULT_SECONDS:
-                label(image, text, (10, 10), size=0.8, colour=YELLOW, thickness=2)
-        status_bar(image, f"{self.source.name}   |   {KEYS_HELP}", recording=False)
+                label(image, text, (round(10 * ui), round(10 * ui)), size=0.8,
+                      colour=YELLOW, thickness=2, ui_scale=ui)
+        status_bar(image, f"{self.source.name}   |   {KEYS_HELP}", recording=False, ui_scale=ui)
         cv2.imshow(WINDOW, image)
 
 

@@ -66,7 +66,7 @@ QUADRANTS_ON_PLAYER_A_SIDE = (Quadrant.TOP_LEFT, Quadrant.BOTTOM_LEFT)
 
 
 class ScoreboardWindow:
-    def __init__(self, root, announcer, fullscreen=True):
+    def __init__(self, root, announcer, fullscreen=True, window_width=None):
         self.root = root
         self.announcer = announcer
         self.game = None  # None means we are waiting to choose the first server
@@ -81,8 +81,9 @@ class ScoreboardWindow:
             self.root.geometry(f"{screen_width}x{screen_height}+0+0")
             self.root.attributes("-fullscreen", True)
         else:
-            # A normal window on the right half, so the camera window fits beside it.
-            width, height = screen_width // 2, screen_height // 2
+            # A normal window on the right, so the camera window fits beside it.
+            width = window_width or screen_width // 2
+            height = min(screen_height, round(width / 1.6))
             self.root.geometry(f"{width}x{height}+{screen_width - width}+0")
 
         self.canvas = tk.Canvas(self.root, background=theme.BACKGROUND, highlightthickness=0)
