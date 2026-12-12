@@ -28,6 +28,7 @@ from datetime import datetime
 import cv2
 
 from badminton_tracker.camera.calibration_screen import CalibrationScreen
+from badminton_tracker.camera.camera_reader import CameraReader
 from badminton_tracker.camera.camera_picker import pick_camera
 from badminton_tracker.camera.mac_cameras import NO_IPHONE_MESSAGE, iphone_cameras, list_mac_cameras
 from badminton_tracker.camera.display import (
@@ -50,6 +51,7 @@ from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET
 from badminton_tracker.referee.auto_referee import AutoReferee
 from badminton_tracker.referee.coin_toss import TOSS_PROMPT, describe_toss, flip_coin
 from badminton_tracker.referee.file_names import call_picture_path, recording_paths
+from badminton_tracker.referee.frame_history import FrameHistory
 from badminton_tracker.referee.playback import PlaybackClock, detection_rate
 from badminton_tracker.referee.rally import describe_call
 from badminton_tracker.referee.screen_split import split_screen
@@ -76,6 +78,8 @@ PAUSED_TICK_MS = 30
 RATE_PRINT_SECONDS = 5
 # Text and lines on a call picture are sized as on a camera window this many points wide.
 CALL_PICTURE_POINTS_WIDE = 960
+# Looking back for the real contact point, the detector accepts weaker boxes.
+LOOK_BACK_CONFIDENCE = 0.1
 
 
 def open_source(camera_index, video_path):
@@ -163,8 +167,13 @@ class GameApp:
         self.rate_started = None
         self.rate_frames = 0
         self.recorder = Recorder()
+        # Every frame from the last half second, for looking back at a landing.
+        # A live camera is read on its own thread so no frame is lost.
+        self.history = FrameHistory()
+        self.reader = None
         if not source.is_file:
             self.start_recording(calibration_path)
+            self.reader = CameraReader(source)
         self.running = True
         self.rng = random.Random()
         self.frame = source.first_frame
@@ -210,6 +219,8 @@ class GameApp:
         try:
             self.root.mainloop()
         finally:
+            if self.reader is not None:
+                self.reader.stop()
             self.recorder.stop()
             self.source.release()
             cv2.destroyAllWindows()
@@ -299,20 +310,19 @@ class GameApp:
                 self.record_clock.pause()
             self.rate_started = None
             self.detections = []
-        elif not self.source.is_file or self.skip_to_due_frame():
-            frame = self.source.read(wait=False)
-            if frame is None:
+        elif self.source.is_file:
+            if self.read_due_frames():
+                self.check_frame(self.frame_time(), self.history.before)
+        else:
+            latest = self.reader.take_latest()
+            if self.reader.stopped and latest is None:
                 print(f"{self.source.name} stopped giving pictures.")
                 self.quit()
                 return
-            self.frame = frame
-            self.frames_read += 1
-            self.record(frame)
-            self.detections = self.detector.detect(frame)
-            self.count_detection()
-            call = self.referee.update(self.detections, self.frame_time())
-            if call is not None:
-                self.on_rally(call)
+            if latest is not None:
+                frame_time, self.frame = latest
+                self.record(self.frame)
+                self.check_frame(frame_time, self.reader.frames_before)
 
         if self.camera_shown:
             # Hidden in full-screen mode; keys then come from the scoreboard.
@@ -329,15 +339,37 @@ class GameApp:
         if self.running:
             self.root.after(PAUSED_TICK_MS if self.waiting_for_toss else 1, self.tick)
 
-    def skip_to_due_frame(self):
-        """Video only: skip the frames the detector has no time for.
-        True if a frame is due now, False if the next one isn't due yet."""
+    def read_due_frames(self):
+        """Video only: read every frame that is due, keeping them all in the
+        history. The newest is the one the detector checks. False if no
+        frame is due yet."""
         count = self.playback.frames_to_take(time.monotonic(), self.frames_read)
-        if count == 0:
-            return False
-        self.source.skip(count - 1)
-        self.frames_read += count - 1
-        return True
+        for _ in range(count):
+            frame = self.source.read(wait=False)
+            if frame is None:
+                print(f"{self.source.name} stopped giving pictures.")
+                self.quit()
+                return False
+            self.frame = frame
+            self.frames_read += 1
+            self.history.add(self.frame_time(), self.frame)
+        return count > 0
+
+    def check_frame(self, frame_time, frames_before):
+        """Detect, score, and look back for the contact point on a new landing."""
+        self.detections = self.referee.near_court(self.detector.detect(self.frame))
+        self.count_detection()
+        call = self.referee.update(
+            self.detections, frame_time,
+            lambda t: self.look_back_detections(frames_before(t)))
+        if call is not None:
+            self.on_rally(call)
+
+    def look_back_detections(self, frames):
+        """Detections for earlier frames, newest first. Each frame is only
+        checked if the referee asks for it."""
+        for frame in frames:
+            yield self.detector.detect(frame, min_confidence=LOOK_BACK_CONFIDENCE)
 
     def count_detection(self):
         """Every few seconds, print how many frames per second the detector handles."""

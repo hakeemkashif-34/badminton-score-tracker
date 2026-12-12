@@ -114,12 +114,5 @@ class VideoSource:
                 time.sleep(delay)
         self._last_frame_time = time.monotonic()
 
-    def skip(self, count):
-        """Drop frames without converting them to pictures. A file starts over at the end."""
-        for _ in range(count):
-            if not self.capture.grab() and self.is_file:
-                self.capture.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                self.capture.grab()
-
     def release(self):
         self.capture.release()

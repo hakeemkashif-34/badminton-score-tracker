@@ -58,12 +58,13 @@ class ShuttleDetector:
         self.min_confidence = min_confidence
         self.device = best_device(device)
 
-    def detect(self, frame):
-        """Shuttles in one BGR frame (as OpenCV reads it)."""
+    def detect(self, frame, min_confidence=None):
+        """Shuttles in one BGR frame (as OpenCV reads it). min_confidence
+        overrides the usual threshold for this frame only."""
         result = self.model.predict(
             frame,
             imgsz=self.image_size,
-            conf=self.min_confidence,
+            conf=self.min_confidence if min_confidence is None else min_confidence,
             device=self.device,
             verbose=False,
         )[0]
