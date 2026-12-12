@@ -111,8 +111,9 @@ def test_court_drawing_uses_the_panel_width_in_a_tall_window():
 # Service boxes in the drawing
 
 
-def test_drawn_short_service_lines_are_two_thirds_as_far_from_the_net():
-    assert DRAWN_SHORT_SERVICE_LINE_FROM_NET == pytest.approx(1.98 * 2 / 3)
+def test_drawn_short_service_lines_are_a_third_as_far_from_the_net():
+    """Half of the earlier 1.32 m: a third of the real 1.98 m."""
+    assert DRAWN_SHORT_SERVICE_LINE_FROM_NET == pytest.approx(0.66)
 
 
 def test_real_court_measurements_are_unchanged():
