@@ -3,7 +3,12 @@
 import pytest
 
 from badminton_tracker.rules.singles_game import Player
-from badminton_tracker.scoreboard.layout import COURT_LENGTH, COURT_WIDTH, scoreboard_layout
+from badminton_tracker.scoreboard.layout import (
+    COURT_LENGTH,
+    COURT_WIDTH,
+    DRAWN_SHORT_SERVICE_LINE_FROM_NET,
+    scoreboard_layout,
+)
 
 SIZES = [(1440, 900), (480, 900), (480, 870), (800, 500), (2560, 1440), (300, 1000)]
 
@@ -61,13 +66,30 @@ def test_tall_window_stacks_the_cards():
     assert layout.cards[Player.A].y2 < layout.cards[Player.B].y1
 
 
-def test_full_screen_looks_like_before():
-    """1440 x 900 keeps the old proportions: unit = 1% of the height."""
+def test_full_screen_keeps_its_shape():
+    """1440 x 900: unit = 1% of the height, score panel about as tall as before."""
     layout = scoreboard_layout(1440, 900)
 
     assert layout.unit == pytest.approx(9)
-    assert layout.score.height == pytest.approx(225, abs=10)
-    assert layout.court.height == pytest.approx(450, abs=20)
+    assert layout.score.height == pytest.approx(218, abs=10)
+    assert layout.court.height == pytest.approx(481, abs=10)
+
+
+# Bigger court drawing. Before this change the court was drawn at
+# 65.6 px per metre full screen and 28.7 px per metre beside the camera.
+
+
+def test_court_drawing_is_bigger_full_screen():
+    assert scoreboard_layout(1440, 900).court_drawing.pixels_per_metre >= 1.08 * 65.6
+
+
+def test_court_drawing_is_bigger_beside_the_camera():
+    assert scoreboard_layout(480, 870).court_drawing.pixels_per_metre >= 1.05 * 28.7
+
+
+@pytest.mark.parametrize("width, height, digits_before", [(1440, 900, 135), (480, 870, 175)])
+def test_score_numbers_stay_about_the_same_size(width, height, digits_before):
+    assert scoreboard_layout(width, height).digit_font >= 0.94 * digits_before
 
 
 def test_bigger_window_gets_bigger_text():
@@ -84,3 +106,18 @@ def test_court_drawing_uses_the_panel_width_in_a_tall_window():
     assert court.pixels_per_metre * COURT_LENGTH >= 0.6 * layout.court.width
     assert court.top >= layout.court.y1
     assert court.top + court.pixels_per_metre * COURT_WIDTH <= layout.court.y2
+
+
+# Service boxes in the drawing
+
+
+def test_drawn_short_service_lines_are_two_thirds_as_far_from_the_net():
+    assert DRAWN_SHORT_SERVICE_LINE_FROM_NET == pytest.approx(1.98 * 2 / 3)
+
+
+def test_real_court_measurements_are_unchanged():
+    from badminton_tracker.camera.check_screen import SHORT_SERVICE_LINE_FROM_NET_M
+    from badminton_tracker.court.geometry import COURT_LENGTH_M, COURT_WIDTH_M, NET_X_M
+
+    assert SHORT_SERVICE_LINE_FROM_NET_M == 1.98
+    assert (COURT_LENGTH_M, COURT_WIDTH_M, NET_X_M) == (13.4, 5.18, 6.7)

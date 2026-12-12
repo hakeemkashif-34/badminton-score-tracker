@@ -66,7 +66,7 @@ def test_winner_announced_with_love():
     assert build_score_call(game) == "Game. Player A wins, 21, love."
 
 
-# Out of bounds
+# Out of bounds: "[[slnc 500]]" makes the Mac's say command pause for half a second.
 
 
 def test_out_landing_says_out_of_bounds_first():
@@ -76,7 +76,7 @@ def test_out_landing_says_out_of_bounds_first():
     game.record_rally_won_by(Player.B)
 
     assert build_rally_call(game, out_of_bounds=True) == (
-        "Out of bounds. 1, love. Player B serves from the left side."
+        "Out of bounds. [[slnc 500]] 1, love. Player B serves from the left side."
     )
 
 
@@ -96,4 +96,4 @@ def test_out_landing_that_ends_the_game():
     for _ in range(21):
         game.record_rally_won_by(Player.A)
 
-    assert build_rally_call(game, out_of_bounds=True) == "Out of bounds. Game. Player A wins, 21, love."
+    assert build_rally_call(game, out_of_bounds=True) == "Out of bounds. [[slnc 500]] Game. Player A wins, 21, love."
