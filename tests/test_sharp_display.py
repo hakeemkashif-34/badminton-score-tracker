@@ -80,3 +80,9 @@ def test_render_places_the_frame_on_the_canvas():
     assert canvas.shape == (1080, 2400, 3)
     assert canvas[540, 10].tolist() == [0, 0, 0]  # black bar
     assert canvas[540, 1200].tolist() == [200, 200, 200]  # picture
+
+
+def test_2_and_a_half_screen_pixels_on_a_retina_canvas():
+    fit = fit_for_window(UHD, (960, 540), pixels_per_point=2)
+
+    assert screen_px(2.5, fit) == 5

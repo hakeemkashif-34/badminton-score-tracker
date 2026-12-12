@@ -60,3 +60,24 @@ def test_describe_heads():
 
 def test_prompt():
     assert TOSS_PROMPT == "Press F to flip a coin. Player A = heads, Player B = tails."
+
+
+# Toss result on the scoreboard
+
+
+def test_toss_shows_until_the_first_rally_ends():
+    from badminton_tracker.referee.coin_toss import toss_message_to_show
+    from badminton_tracker.rules.singles_game import SinglesGame
+
+    game = SinglesGame(first_server=Player.A)
+    text = "Heads. Player A serves first."
+
+    assert toss_message_to_show(game, text) == text
+    game.record_rally_won_by(Player.B)
+    assert toss_message_to_show(game, text) is None
+
+
+def test_no_toss_message_before_the_toss():
+    from badminton_tracker.referee.coin_toss import toss_message_to_show
+
+    assert toss_message_to_show(None, None) is None
