@@ -128,7 +128,7 @@ def test_shuttle_left_on_the_floor_scores_once():
 def test_lands_in_then_slides_out_is_called_in():
     match = FakeMatch()
 
-    match.rally((1300, 250), slides_to=(1450, 250))
+    match.rally((1300, 250), slides_to=(1430, 250))  # stops 0.9 m out
 
     assert match.calls == ["Rally to Player A: IN on Player B's half (0.4 m inside the line)."]
     assert match.game.score_for(Player.A) == 1
@@ -181,6 +181,7 @@ def test_contact_point_is_shown_while_the_shuttle_slides():
     referee = AutoReferee(compute_homography(FLAT_CORNERS_PX))
 
     referee.update([shuttle_at(1300, 250)], 0.0)
-    referee.update([shuttle_at(1340, 250)], 0.1)
+    referee.update([shuttle_at(1320, 250)], 0.1)
+    referee.update([shuttle_at(1340, 250)], 0.2)  # seen again twice, so confirmed
 
     assert referee.contact == pytest.approx((1300, 250))
