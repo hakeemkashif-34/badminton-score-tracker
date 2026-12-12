@@ -16,10 +16,10 @@ from badminton_tracker.rules.singles_game import Player
 COURT_LENGTH = 13.4
 COURT_WIDTH = 6.1
 
-# The short service lines are drawn 2/3 as far from the net as on a real
+# The short service lines are drawn 1/3 as far from the net as on a real
 # court (1.98 m), so the 4 service boxes stand out. Drawing only: IN/OUT
 # calls use the real court in court/geometry.py.
-DRAWN_SHORT_SERVICE_LINE_FROM_NET = 1.98 * 2 / 3
+DRAWN_SHORT_SERVICE_LINE_FROM_NET = 1.98 / 3
 
 # Share of the free height for each panel, top to bottom.
 SCORE_SHARE, COURT_SHARE, MESSAGE_SHARE = 24, 53, 8
