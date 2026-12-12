@@ -30,7 +30,13 @@ import cv2
 from badminton_tracker.camera.calibration_screen import CalibrationScreen
 from badminton_tracker.camera.camera_reader import CameraReader
 from badminton_tracker.camera.camera_picker import pick_camera
-from badminton_tracker.camera.mac_cameras import NO_IPHONE_MESSAGE, iphone_cameras, list_mac_cameras
+from badminton_tracker.camera.mac_cameras import (
+    NO_IPHONE_MESSAGE,
+    camera_number_for,
+    camera_unique_id,
+    iphone_cameras,
+    list_mac_cameras,
+)
 from badminton_tracker.camera.display import (
     FONT,
     Fit,
@@ -54,6 +60,7 @@ from badminton_tracker.referee.file_names import call_picture_path, recording_pa
 from badminton_tracker.referee.frame_history import FrameHistory
 from badminton_tracker.referee.playback import PlaybackClock, detection_rate
 from badminton_tracker.referee.rally import describe_call
+from badminton_tracker.referee.reconnect import RECONNECTING_MESSAGE, Reconnector, camera_lost
 from badminton_tracker.referee.screen_split import split_screen
 from badminton_tracker.referee.window_title import window_title
 from badminton_tracker.rules.singles_game import SinglesGame
@@ -89,6 +96,29 @@ def open_source(camera_index, video_path):
     if camera_index is None:
         camera_index = find_iphone_camera()
     return VideoSource.from_camera(camera_index)
+
+
+def camera_reopener(camera_number):
+    """A function that opens the same camera again, or returns None if it
+    can't yet. On a Mac the camera is found by its unique ID, since its
+    number can change when the iPhone comes back."""
+    try:
+        unique_id = camera_unique_id(list_mac_cameras(), camera_number)
+    except ImportError:
+        unique_id = None
+
+    def reopen():
+        number = camera_number
+        if unique_id is not None:
+            number = camera_number_for(list_mac_cameras(), unique_id)
+            if number is None:
+                return None
+        try:
+            return VideoSource.from_camera(number)
+        except RuntimeError:
+            return None
+
+    return reopen
 
 
 def find_iphone_camera():
@@ -171,9 +201,12 @@ class GameApp:
         # A live camera is read on its own thread so no frame is lost.
         self.history = FrameHistory()
         self.reader = None
+        self.reconnector = None  # set while the live camera is lost
         if not source.is_file:
             self.start_recording(calibration_path)
             self.reader = CameraReader(source)
+            self.camera_size = source.frame_size
+            self.reopen_camera = camera_reopener(source.camera_number)
         self.running = True
         self.rng = random.Random()
         self.frame = source.first_frame
@@ -219,10 +252,11 @@ class GameApp:
         try:
             self.root.mainloop()
         finally:
-            if self.reader is not None:
-                self.reader.stop()
             self.recorder.stop()
-            self.source.release()
+            if self.reader is not None:
+                self.reader.release_when_stopped()
+            else:
+                self.source.release()
             cv2.destroyAllWindows()
 
     def quit(self):
@@ -313,16 +347,22 @@ class GameApp:
         elif self.source.is_file:
             if self.read_due_frames():
                 self.check_frame(self.frame_time(), self.history.before)
+        elif self.reconnector is not None:
+            self.try_reconnect()
+            if not self.running:
+                return
         else:
             latest = self.reader.take_latest()
-            if self.reader.stopped and latest is None:
-                print(f"{self.source.name} stopped giving pictures.")
-                self.quit()
-                return
             if latest is not None:
-                frame_time, self.frame = latest
+                frame_time, frame = latest
+                if (frame.shape[1], frame.shape[0]) != self.camera_size:
+                    # Came back at another size: match the calibration and the recording.
+                    frame = cv2.resize(frame, self.camera_size)
+                self.frame = frame
                 self.record(self.frame)
                 self.check_frame(frame_time, self.reader.frames_before)
+            elif camera_lost(self.reader.stopped, time.monotonic() - self.reader.last_frame_time):
+                self.lose_camera()
 
         if self.camera_shown:
             # Hidden in full-screen mode; keys then come from the scoreboard.
@@ -338,6 +378,30 @@ class GameApp:
 
         if self.running:
             self.root.after(PAUSED_TICK_MS if self.waiting_for_toss else 1, self.tick)
+
+    def lose_camera(self):
+        """Keep the score and the recording file, and start reconnecting."""
+        print(RECONNECTING_MESSAGE)
+        self.reader.release_when_stopped()
+        self.detections = []
+        self.referee.reset_countdown()
+        self.reconnector = Reconnector(time.monotonic())
+
+    def try_reconnect(self):
+        """Every 2 seconds, try to reopen the same camera. Quit after 60 seconds."""
+        self.record_clock.pause()  # the recording carries on from where it stopped
+        now = time.monotonic()
+        if self.reconnector.should_try(now):
+            source = self.reopen_camera()
+            if source is not None:
+                print(f"Camera back: {source.name}. Recording to the same file.")
+                self.source = source
+                self.reader = CameraReader(source)
+                self.reconnector = None
+                return
+        if self.reconnector.gave_up(now):
+            print("Couldn't reconnect to the camera in 60 seconds.")
+            self.quit()
 
     def read_due_frames(self):
         """Video only: read every frame that is due, keeping them all in the
@@ -449,7 +513,10 @@ class GameApp:
         image = render_fit(frame, fit)
         ui = fit.ui_scale
         self.draw_overlay(image, fit, detections)
-        if self.waiting_for_toss:
+        if self.reconnector is not None:
+            label(image, RECONNECTING_MESSAGE, (round(10 * ui), round(10 * ui)), size=TEXT_SIZE,
+                  colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
+        elif self.waiting_for_toss:
             label(image, "PAUSED", (round(10 * ui), round(10 * ui)),
                   size=TEXT_SIZE, thickness=TEXT_THICKNESS, ui_scale=ui)
         elif self.toss_result is not None:

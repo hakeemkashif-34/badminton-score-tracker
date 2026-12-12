@@ -54,3 +54,20 @@ def list_mac_cameras():
         MacCamera(str(device.localizedName()), str(device.uniqueID()), str(device.deviceType()))
         for device in devices
     ]
+
+
+def camera_unique_id(cameras, number):
+    """The macOS unique ID of OpenCV camera number, or None."""
+    for found, camera in opencv_numbers(cameras):
+        if found == number:
+            return camera.unique_id
+    return None
+
+
+def camera_number_for(cameras, unique_id):
+    """The OpenCV number of the camera with this unique ID now, or None if
+    it isn't connected. The number can change when a camera comes back."""
+    for number, camera in opencv_numbers(cameras):
+        if camera.unique_id == unique_id:
+            return number
+    return None

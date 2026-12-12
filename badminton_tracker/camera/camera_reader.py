@@ -15,6 +15,7 @@ class CameraReader:
         self.lock = threading.Lock()
         self.latest = None  # (time, frame) not yet taken
         self.stopped = False  # the camera stopped giving pictures
+        self.last_frame_time = time.monotonic()
         self.running = True
         self.thread = threading.Thread(target=self._read_frames, daemon=True)
         self.thread.start()
@@ -29,6 +30,7 @@ class CameraReader:
             with self.lock:
                 self.history.add(now, frame)
                 self.latest = (now, frame)
+                self.last_frame_time = now
 
     def take_latest(self):
         """The newest (time, frame) since the last call, or None."""
@@ -44,3 +46,10 @@ class CameraReader:
     def stop(self):
         self.running = False
         self.thread.join(timeout=2)
+
+    def release_when_stopped(self):
+        """Stop, and close the camera only if the reading thread has ended
+        (a lost camera can leave it stuck, and closing it then could crash)."""
+        self.stop()
+        if not self.thread.is_alive():
+            self.source.release()

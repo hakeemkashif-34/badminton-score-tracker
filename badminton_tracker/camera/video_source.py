@@ -72,7 +72,9 @@ class VideoSource:
                 "has Camera access in System Settings, Privacy and Security."
             )
         _request_resolution(capture)
-        return cls(capture, f"camera {index}", is_file=False)._start()
+        source = cls(capture, f"camera {index}", is_file=False)
+        source.camera_number = index
+        return source._start()
 
     @classmethod
     def from_file(cls, path):
