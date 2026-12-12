@@ -38,7 +38,8 @@ def referee():
 
 # 1. Boxes far outside the court
 
-def test_box_2_m_outside_the_court_is_ignored(referee):
+def test_box_2_m_outside_the_court_is_ignored_with_a_1_m_limit():
+    referee = AutoReferee(compute_homography(FLAT_CORNERS_PX), max_out_m=1.0)
     couch = shuttle_at(1340 + 200, 250)  # 2 m past the back line
 
     calls = feed(referee, [couch], 0.0, 3.0)
