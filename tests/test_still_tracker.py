@@ -233,3 +233,26 @@ def test_gone_for_a_while_restarts_the_clock():
     landings = feed(tracker, [shuttle_at(500, 300)], 2.5, 3.0)
 
     assert landings[0][0] == pytest.approx(4.5)
+
+
+# Pausing for the coin toss
+
+
+def test_reset_countdown_starts_the_2_seconds_again():
+    tracker = StillShuttleTracker()
+
+    feed(tracker, [shuttle_at(500, 300)], 0.0, 1.5)
+    tracker.reset_countdown()
+    landings = feed(tracker, [shuttle_at(500, 300)], 100.0, 3.0)
+
+    assert landings[0][0] == pytest.approx(102.0)
+
+
+def test_reset_countdown_keeps_a_landed_shuttle_from_scoring_again():
+    tracker = StillShuttleTracker()
+
+    feed(tracker, [shuttle_at(500, 300)], 0.0, 3.0)
+    tracker.reset_countdown()
+    landings = feed(tracker, [shuttle_at(500, 300)], 3.0, 5.0)
+
+    assert landings == []
