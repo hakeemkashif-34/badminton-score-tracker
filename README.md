@@ -2,6 +2,8 @@
 
 An iPhone watches a singles game, the laptop decides who won each rally, then tracks the score and who serves from which side.
 
+<img width="1402" height="1122" alt="Overview" src="https://github.com/user-attachments/assets/3dcb86c4-124d-4252-abc5-c549ab340b71" />
+
 ## 🔢 Milestone 1: Scoreboard
 
 The scoring and serving rules, built test-first, plus a scoreboard that speaks the score out loud and highlights which side is serving. The video shows a full game to 21.
