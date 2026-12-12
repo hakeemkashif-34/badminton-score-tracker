@@ -1,6 +1,6 @@
 """Score a singles game by itself:
 
-    python run_game.py [--camera N | --video PATH] [--imgsz 960] [--recalibrate]
+    python run_game.py [--camera N | --video PATH] [--imgsz 960] [--conf 0.25] [--recalibrate]
 
 Uses the saved court calibration, or asks you to click the 4 corners if
 there isn't one. Prints one line per rally, then updates the scoreboard
@@ -13,8 +13,9 @@ import tkinter as tk
 
 from badminton_tracker.court.calibration import load_calibration
 from badminton_tracker.court.geometry import compute_homography
-from badminton_tracker.detector.detector import MODEL_PATH, ShuttleDetector
-from badminton_tracker.referee.game_app import GameApp, calibrate, calibration_file_for, open_source
+from badminton_tracker.detector.detector import MIN_CONFIDENCE, MODEL_PATH, ShuttleDetector
+from badminton_tracker.referee.file_names import calibration_file_for
+from badminton_tracker.referee.game_app import GameApp, calibrate, open_source
 
 DEFAULT_IMAGE_SIZE = 960
 
@@ -26,11 +27,13 @@ def main():
     source_group.add_argument("--video", help="recorded video file to use instead of a camera")
     parser.add_argument("--imgsz", type=int, default=DEFAULT_IMAGE_SIZE,
                         help=f"detector image size (default {DEFAULT_IMAGE_SIZE})")
+    parser.add_argument("--conf", type=float, default=MIN_CONFIDENCE,
+                        help=f"lowest detector confidence to count a shuttle (default {MIN_CONFIDENCE})")
     parser.add_argument("--recalibrate", action="store_true", help="click the court corners again")
     args = parser.parse_args()
 
     try:
-        detector = ShuttleDetector(MODEL_PATH, args.imgsz)
+        detector = ShuttleDetector(MODEL_PATH, args.imgsz, args.conf)
     except FileNotFoundError as error:
         sys.exit(str(error))
 
@@ -52,7 +55,9 @@ def main():
         homography = compute_homography(corners)
 
     print(f"Video: {source.name}. Model on {detector.device} at --imgsz {args.imgsz}.")
-    GameApp(root, source, detector, homography, video_path=args.video).run()
+    print(f"Detector confidence threshold: {args.conf}")
+    GameApp(root, source, detector, homography, video_path=args.video,
+            calibration_path=calibration_path).run()
 
 
 if __name__ == "__main__":

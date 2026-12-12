@@ -20,9 +20,10 @@ Tkinter's Mac application object.
 """
 
 import random
+import shutil
 import sys
 import time
-from pathlib import Path
+from datetime import datetime
 
 import cv2
 
@@ -31,6 +32,7 @@ from badminton_tracker.camera.camera_picker import pick_camera
 from badminton_tracker.camera.mac_cameras import NO_IPHONE_MESSAGE, iphone_cameras, list_mac_cameras
 from badminton_tracker.camera.display import (
     FONT,
+    Fit,
     GREEN,
     RED,
     YELLOW,
@@ -41,11 +43,13 @@ from badminton_tracker.camera.display import (
     screen_px,
     status_bar,
 )
+from badminton_tracker.camera.recorder import Recorder
 from badminton_tracker.camera.video_source import VideoSource, find_cameras
 from badminton_tracker.court.calibration import save_calibration
 from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel
 from badminton_tracker.referee.auto_referee import AutoReferee
 from badminton_tracker.referee.coin_toss import TOSS_PROMPT, describe_toss, flip_coin
+from badminton_tracker.referee.file_names import call_picture_path, recording_paths
 from badminton_tracker.referee.playback import PlaybackClock, detection_rate
 from badminton_tracker.referee.rally import describe_call
 from badminton_tracker.referee.screen_split import split_screen
@@ -56,7 +60,6 @@ from badminton_tracker.scoreboard.announcer import Announcer
 from badminton_tracker.scoreboard.scoreboard_window import ScoreboardWindow
 
 CALIBRATE_WINDOW = "Calibrate the court"
-CAMERA_CALIBRATION_FILE = Path("calibration/camera.json")
 # A Retina screen has 2 real pixels per point. The picture is made at the
 # window's real pixel size, so macOS shows it without stretching it.
 PIXELS_PER_POINT = 2
@@ -71,6 +74,8 @@ TOSS_RESULT_SECONDS = 4
 PAUSED_TICK_MS = 30
 # How often the terminal shows the detector's speed.
 RATE_PRINT_SECONDS = 5
+# Text and lines on a call picture are sized as on a camera window this many points wide.
+CALL_PICTURE_POINTS_WIDE = 960
 
 
 def open_source(camera_index, video_path):
@@ -107,14 +112,6 @@ def find_iphone_camera():
         sys.exit()
     return number
 
-
-def calibration_file_for(video_path):
-    """The camera uses calibration/camera.json. A video uses its own file,
-    match.mp4 -> match.calibration.json, the same as run_camera.py."""
-    if not video_path:
-        return CAMERA_CALIBRATION_FILE
-    video_path = Path(video_path)
-    return video_path.with_name(video_path.stem + ".calibration.json")
 
 
 def calibrate(source, calibration_path):
@@ -153,7 +150,7 @@ def calibrate(source, calibration_path):
 
 
 class GameApp:
-    def __init__(self, root, source, detector, homography, video_path=None):
+    def __init__(self, root, source, detector, homography, video_path=None, calibration_path=None):
         self.root = root
         self.window = window_title(video_path)  # the camera window's name and title
         self.source = source
@@ -165,6 +162,9 @@ class GameApp:
         self.detections = []
         self.rate_started = None
         self.rate_frames = 0
+        self.recorder = Recorder()
+        if not source.is_file:
+            self.start_recording(calibration_path)
         self.running = True
         self.rng = random.Random()
         self.frame = source.first_frame
@@ -210,6 +210,7 @@ class GameApp:
         try:
             self.root.mainloop()
         finally:
+            self.recorder.stop()
             self.source.release()
             cv2.destroyAllWindows()
 
@@ -231,7 +232,12 @@ class GameApp:
             self.new_game()
         elif key == "v":
             self.toggle_full_screen()
-        elif key == "h" or (key in ("a", "b", "u") and not self.waiting_for_toss):
+        elif key in ("a", "b") and not self.waiting_for_toss:
+            points_before = len(self.scoreboard.game.history)
+            self.scoreboard.handle_key(key)
+            if len(self.scoreboard.game.history) > points_before:
+                self.referee.start_cooldown(self.frame_time())  # a point by key
+        elif key == "h" or (key == "u" and not self.waiting_for_toss):
             self.scoreboard.handle_key(key)
 
     def flip_coin(self):
@@ -289,6 +295,8 @@ class GameApp:
         if self.waiting_for_toss:
             # Paused: keep showing the last frame, detect and score nothing.
             self.playback.pause()
+            if self.recorder.is_recording:
+                self.record_clock.pause()
             self.rate_started = None
             self.detections = []
         elif not self.source.is_file or self.skip_to_due_frame():
@@ -299,6 +307,7 @@ class GameApp:
                 return
             self.frame = frame
             self.frames_read += 1
+            self.record(frame)
             self.detections = self.detector.detect(frame)
             self.count_detection()
             call = self.referee.update(self.detections, self.frame_time())
@@ -346,8 +355,48 @@ class GameApp:
             print(line)
             self.rate_started, self.rate_frames = now, 0
 
+    def start_recording(self, calibration_path):
+        """Record a live game, and save its calibration next to it for replaying with --video."""
+        video_path, recording_calibration = recording_paths(datetime.now())
+        self.recorder.start(self.source.fps, self.source.frame_size, path=video_path)
+        shutil.copyfile(calibration_path, recording_calibration)
+        print(f"Saved calibration for the recording: {recording_calibration}")
+        # Frames are written by the wall clock, so the recording plays at real speed
+        # even when the detector is slower than the camera.
+        self.record_clock = PlaybackClock(self.source.fps)
+        self.frames_recorded = 0
+
+    def record(self, frame):
+        if not self.recorder.is_recording:
+            return
+        count = self.record_clock.frames_to_take(time.monotonic(), self.frames_recorded)
+        for _ in range(count):
+            self.recorder.write(frame)
+        self.frames_recorded += count
+
+    def save_call_picture(self, call):
+        """The frame with the box, contact dot, court lines and the call written on it."""
+        path = call_picture_path(datetime.now())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        image = self.frame.copy()
+        height, width = image.shape[:2]
+        fit = Fit((width, height), 1.0, (0, 0), width / CALL_PICTURE_POINTS_WIDE)
+        self.draw_overlay(image, fit, self.detections)
+        ui = fit.ui_scale
+        text = describe_call(call)
+        size = TEXT_SIZE
+        text_w = cv2.getTextSize(text, FONT, size * ui, round(TEXT_THICKNESS * ui))[0][0]
+        room = width - round(40 * ui)
+        if text_w > room:
+            size *= room / text_w
+        label(image, text, (round(10 * ui), round(10 * ui)), size=size,
+              colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
+        cv2.imwrite(str(path), image)
+        return path
+
     def on_rally(self, call):
-        print(describe_call(call))
+        picture = self.save_call_picture(call)
+        print(f"{describe_call(call)} Saved {picture}")
         if self.scoreboard.game.is_game_over:
             print("  Not counted: the game is over. Press N for a new game.")
         else:
@@ -367,7 +416,20 @@ class GameApp:
         fit = fit_for_window((frame.shape[1], frame.shape[0]), self.current_window_size(), PIXELS_PER_POINT)
         image = render_fit(frame, fit)
         ui = fit.ui_scale
+        self.draw_overlay(image, fit, detections)
+        if self.waiting_for_toss:
+            label(image, "PAUSED", (round(10 * ui), round(10 * ui)),
+                  size=TEXT_SIZE, thickness=TEXT_THICKNESS, ui_scale=ui)
+        elif self.toss_result is not None:
+            text, shown_at = self.toss_result
+            if time.monotonic() - shown_at < TOSS_RESULT_SECONDS:
+                label(image, text, (round(10 * ui), round(10 * ui)), size=TEXT_SIZE,
+                      colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
+        cv2.imshow(self.window, image)
 
+    def draw_overlay(self, image, fit, detections):
+        """Court lines, contact dot, detection box with its confidence, and the countdown."""
+        ui = fit.ui_scale
         for start, end in self.court_lines_px:
             cv2.line(image, fit.to_canvas(start), fit.to_canvas(end), GREEN,
                      screen_px(COURT_LINE_SCREEN_PX, fit), cv2.LINE_AA)
@@ -378,30 +440,29 @@ class GameApp:
             cv2.circle(image, fit.to_canvas(contact), screen_px(4, fit), RED, cv2.FILLED, cv2.LINE_AA)
 
         best = max(detections, key=lambda d: d.confidence, default=None)
-        if best is not None:
-            top_left = fit.to_canvas((best.x1, best.y1))
-            bottom_right = fit.to_canvas((best.x2, best.y2))
-            cv2.rectangle(image, top_left, bottom_right, GREEN, screen_px(2, fit))
+        if best is None:
+            return
+        top_left = fit.to_canvas((best.x1, best.y1))
+        bottom_right = fit.to_canvas((best.x2, best.y2))
+        cv2.rectangle(image, top_left, bottom_right, GREEN, screen_px(2, fit))
+        # The detector's confidence, just above the box.
+        conf_text = f"{best.confidence:.2f}"
+        (conf_w, _), _ = cv2.getTextSize(conf_text, FONT, 0.7 * ui, max(1, round(2 * ui)))
+        conf_x = min(top_left[0], image.shape[1] - conf_w - round(12 * ui))
+        label(image, conf_text,
+              (max(0, conf_x), max(0, top_left[1] - round(30 * ui))),
+              size=0.7, colour=GREEN, thickness=2, ui_scale=ui)
 
-            seconds_left = self.referee.seconds_left
-            if seconds_left is not None:
-                text = f"{seconds_left:.1f}"
-                # Right of the box, or left of it if it would run off the picture.
-                (text_w, _), _ = cv2.getTextSize(text, FONT, TEXT_SIZE * ui, max(1, round(TEXT_THICKNESS * ui)))
-                x = bottom_right[0] + round(6 * ui)
-                if x + text_w + round(12 * ui) > image.shape[1]:
-                    x = top_left[0] - round(18 * ui) - text_w
-                label(image, text, (x, top_left[1] - round(10 * ui)),
-                      size=TEXT_SIZE, colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
-        if self.waiting_for_toss:
-            label(image, "PAUSED", (round(10 * ui), round(10 * ui)),
-                  size=TEXT_SIZE, thickness=TEXT_THICKNESS, ui_scale=ui)
-        elif self.toss_result is not None:
-            text, shown_at = self.toss_result
-            if time.monotonic() - shown_at < TOSS_RESULT_SECONDS:
-                label(image, text, (round(10 * ui), round(10 * ui)), size=TEXT_SIZE,
-                      colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
-        cv2.imshow(self.window, image)
+        seconds_left = self.referee.seconds_left
+        if seconds_left is not None:
+            text = f"{seconds_left:.1f}"
+            # Right of the box, or left of it if it would run off the picture.
+            (text_w, _), _ = cv2.getTextSize(text, FONT, TEXT_SIZE * ui, max(1, round(TEXT_THICKNESS * ui)))
+            x = bottom_right[0] + round(6 * ui)
+            if x + text_w + round(12 * ui) > image.shape[1]:
+                x = top_left[0] - round(18 * ui) - text_w
+            label(image, text, (x, top_left[1] - round(10 * ui)),
+                  size=TEXT_SIZE, colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
 
 
 def court_lines_in_pixels(homography):
