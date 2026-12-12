@@ -54,7 +54,13 @@ from badminton_tracker.camera.recorder import Recorder
 from badminton_tracker.camera.video_source import VideoSource, find_cameras
 from badminton_tracker.court.calibration import save_calibration
 from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel
-from badminton_tracker.referee.auto_referee import AutoReferee
+from badminton_tracker.referee.auto_referee import (
+    MAX_OUTSIDE_COURT_M,
+    AutoReferee,
+    Throttle,
+    describe_timings,
+    ignored_message,
+)
 from badminton_tracker.referee.coin_toss import TOSS_PROMPT, describe_toss, flip_coin
 from badminton_tracker.referee.file_names import call_picture_path, recording_paths
 from badminton_tracker.referee.frame_history import FrameHistory
@@ -184,12 +190,15 @@ def calibrate(source, calibration_path):
 
 
 class GameApp:
-    def __init__(self, root, source, detector, homography, video_path=None, calibration_path=None):
+    def __init__(self, root, source, detector, homography, video_path=None, calibration_path=None,
+                 max_out_m=MAX_OUTSIDE_COURT_M):
         self.root = root
         self.window = window_title(video_path)  # the camera window's name and title
         self.source = source
         self.detector = detector
-        self.referee = AutoReferee(homography)
+        self.referee = AutoReferee(homography, max_out_m)
+        self.ignored_throttle = Throttle()  # "Ignored: ..." at most once a second
+        self.look_back_seconds = 0.0
         self.court_lines_px = court_lines_in_pixels(homography)
         self.frames_read = 0
         self.playback = PlaybackClock(source.fps)  # keeps a video at its real speed
@@ -421,19 +430,37 @@ class GameApp:
 
     def check_frame(self, frame_time, frames_before):
         """Detect, score, and look back for the contact point on a new landing."""
-        self.detections = self.referee.near_court(self.detector.detect(self.frame))
+        self.detections, ignored_m = self.referee.split_by_court(self.detector.detect(self.frame))
+        if ignored_m is not None and self.ignored_throttle.ready(time.monotonic()):
+            print(ignored_message(ignored_m, self.referee.max_out_m))
         self.count_detection()
-        call = self.referee.update(
-            self.detections, frame_time,
-            lambda t: self.look_back_detections(frames_before(t)))
+
+        def look_back(t):
+            self.look_back_seconds = 0.0
+            return self.look_back_detections(frames_before(t))
+
+        call = self.referee.update(self.detections, frame_time, look_back)
         if call is not None:
             self.on_rally(call)
 
     def look_back_detections(self, frames):
         """Detections for earlier frames, newest first. Each frame is only
-        checked if the referee asks for it."""
+        checked if the referee asks for it. Adds up the time it takes."""
         for frame in frames:
-            yield self.detector.detect(frame, min_confidence=LOOK_BACK_CONFIDENCE)
+            started = time.monotonic()
+            detections = self.detector.detect(frame, min_confidence=LOOK_BACK_CONFIDENCE)
+            self.look_back_seconds += time.monotonic() - started
+            yield detections
+
+    def clock_now(self):
+        """Now, on the same clock as the frame times: the wall clock for a
+        camera, the video time that should be playing for a video."""
+        if not self.source.is_file:
+            return time.monotonic()
+        clock = self.playback
+        if clock.last_now is None:
+            return clock.seconds
+        return clock.seconds + time.monotonic() - clock.last_now
 
     def count_detection(self):
         """Every few seconds, print how many frames per second the detector handles."""
@@ -493,6 +520,9 @@ class GameApp:
     def on_rally(self, call):
         picture = self.save_call_picture(call)
         print(f"{describe_call(call)} Saved {picture}")
+        landing = self.referee.last_landing
+        print("  " + describe_timings(landing.time - landing.stopped_at, self.look_back_seconds,
+                                      self.clock_now() - landing.stopped_at))
         if self.scoreboard.game.is_game_over:
             print("  Not counted: the game is over. Press N for a new game.")
         else:

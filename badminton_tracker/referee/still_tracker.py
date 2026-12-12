@@ -16,6 +16,9 @@ from typing import NamedTuple
 
 STILL_SECONDS = 1.0
 STILL_TOLERANCE_PX = 15
+# A big box (a shuttle near the camera) wobbles more, so it may move up to
+# half its own size and still count as still.
+STILL_TOLERANCE_BOX_FRACTION = 0.5
 # After a landing, the shuttle must be gone or moved away this long before
 # it can land again, so a shuttle left on the floor only scores once.
 REARM_SECONDS = 1.0
@@ -28,11 +31,16 @@ class Landing(NamedTuple):
     contact: tuple  # (x, y) pixel where the shuttle first touched the floor
     spot: tuple  # (x, y) pixel where it came to rest
     time: float
+    stopped_at: float  # when it stopped moving: the 1 second still counts from here
 
 
 def floor_point(detection):
     """Where a shuttle touches the floor: the bottom-centre of its box."""
     return ((detection.x1 + detection.x2) / 2, detection.y2)
+
+
+def box_size(detection):
+    return max(detection.x2 - detection.x1, detection.y2 - detection.y1)
 
 
 def _distance(a, b):
@@ -55,13 +63,17 @@ class StillShuttleTracker:
         self.away_since = None
         self.seconds_left = None  # countdown for the camera window
 
-    def update(self, detections, time):
-        """A Landing on the frame it is confirmed, otherwise None."""
+    def update(self, detections, time, can_land=True):
+        """A Landing on the frame it is confirmed, otherwise None. With
+        can_land False the still time keeps counting, but it waits to land."""
         best = max(detections, key=lambda d: d.confidence, default=None)
         spot = floor_point(best) if best is not None else None
+        tolerance = self.tolerance_px
+        if best is not None:
+            tolerance = max(tolerance, STILL_TOLERANCE_BOX_FRACTION * box_size(best))
 
         if self.landed_spot is not None:
-            self._wait_for_shuttle_to_leave(spot, time)
+            self._wait_for_shuttle_to_leave(spot, time, tolerance)
             return None
 
         if spot is None:
@@ -73,21 +85,21 @@ class StillShuttleTracker:
 
         if self.contact is None:
             self.contact = spot
-        if self.anchor is None or _distance(spot, self.anchor) > self.tolerance_px:
+        if self.anchor is None or _distance(spot, self.anchor) > tolerance:
             self.anchor = spot
             self.anchor_time = time
         self.last_seen_time = time
 
         still_for = time - self.anchor_time
-        if still_for >= self.still_seconds - 1e-9:
-            landing = Landing(self.contact, self.anchor, time)
+        if still_for >= self.still_seconds - 1e-9 and can_land:
+            landing = Landing(self.contact, self.anchor, time, self.anchor_time)
             self.landed_spot = self.anchor
             self.away_since = None
             self.anchor = None
             self.seconds_left = None
             return landing
 
-        self.seconds_left = self.still_seconds - still_for
+        self.seconds_left = max(0.0, self.still_seconds - still_for)
         return None
 
     def reset_countdown(self):
@@ -98,8 +110,8 @@ class StillShuttleTracker:
         if self.landed_spot is None:
             self.contact = None
 
-    def _wait_for_shuttle_to_leave(self, spot, time):
-        if spot is not None and _distance(spot, self.landed_spot) <= self.tolerance_px:
+    def _wait_for_shuttle_to_leave(self, spot, time, tolerance):
+        if spot is not None and _distance(spot, self.landed_spot) <= tolerance:
             self.away_since = None
             return
         if self.away_since is None:
