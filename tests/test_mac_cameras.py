@@ -45,3 +45,12 @@ def test_two_iphones_are_both_offered():
         "Hakeem's iPhone Camera",
         "Old iPhone Camera",
     ]
+
+
+def test_no_iphone_message_says_to_lock_the_iphone():
+    from badminton_tracker.camera.mac_cameras import NO_IPHONE_MESSAGE
+
+    assert NO_IPHONE_MESSAGE == (
+        "No iPhone camera found. Lock the iPhone, put it near the Mac with "
+        "Wi-Fi and Bluetooth on, then try again."
+    )
