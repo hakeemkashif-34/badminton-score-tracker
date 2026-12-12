@@ -52,7 +52,7 @@ def main():
         homography = compute_homography(corners)
 
     print(f"Video: {source.name}. Model on {detector.device} at --imgsz {args.imgsz}.")
-    GameApp(root, source, detector, homography).run()
+    GameApp(root, source, detector, homography, video_path=args.video).run()
 
 
 if __name__ == "__main__":

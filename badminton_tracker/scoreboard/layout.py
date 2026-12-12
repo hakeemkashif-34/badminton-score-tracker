@@ -94,7 +94,7 @@ def scoreboard_layout(width, height):
     score = Rect(left, gap, right, gap + score_height)
     court = Rect(left, score.y2 + gap, right, score.y2 + gap + court_height)
     message = Rect(left, court.y2 + gap, right, court.y2 + gap + message_height)
-    button_width = 15 * unit
+    button_width = 18 * unit
     button = Rect(right - button_width, message.y2 + gap, right, message.y2 + gap + button_height)
 
     # Score cards.
@@ -131,5 +131,5 @@ def scoreboard_layout(width, height):
         message=message,
         message_font=min(0.45 * message.height, (message.width - 4 * unit) / 19),
         button=button,
-        button_font=1.9 * unit,
+        button_font=2.4 * unit,
     )

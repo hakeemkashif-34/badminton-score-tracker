@@ -47,18 +47,20 @@ from badminton_tracker.referee.auto_referee import AutoReferee
 from badminton_tracker.referee.coin_toss import TOSS_PROMPT, describe_toss, flip_coin
 from badminton_tracker.referee.rally import describe_call
 from badminton_tracker.referee.screen_split import split_screen
+from badminton_tracker.referee.window_title import window_title
 from badminton_tracker.rules.singles_game import SinglesGame
 from badminton_tracker.scoreboard import theme
 from badminton_tracker.scoreboard.announcer import Announcer
 from badminton_tracker.scoreboard.scoreboard_window import ScoreboardWindow
 
-WINDOW = "Badminton game"
 CALIBRATE_WINDOW = "Calibrate the court"
 CAMERA_CALIBRATION_FILE = Path("calibration/camera.json")
 # A Retina screen has 2 real pixels per point. The picture is made at the
 # window's real pixel size, so macOS shows it without stretching it.
 PIXELS_PER_POINT = 2
-KEYS_HELP = "A point A   B point B   U undo   N new game   V split / full-screen score   Q quit"
+# Camera window text (OpenCV font scale), big enough to read from across the court.
+TEXT_SIZE = 1.3
+TEXT_THICKNESS = 3
 # How thick the court lines look on screen, whatever the window size.
 COURT_LINE_SCREEN_PX = 2.5
 # Wait for macOS to finish leaving full screen before placing the windows.
@@ -129,8 +131,9 @@ def calibrate(source, calibration_path):
 
 
 class GameApp:
-    def __init__(self, root, source, detector, homography):
+    def __init__(self, root, source, detector, homography, video_path=None):
         self.root = root
+        self.window = window_title(video_path)  # the camera window's name and title
         self.source = source
         self.detector = detector
         self.referee = AutoReferee(homography)
@@ -147,7 +150,9 @@ class GameApp:
         self.window_size = (self.camera_place.width, self.camera_place.height)
 
         self.scoreboard = ScoreboardWindow(root, Announcer(), fullscreen=False, place=scoreboard_place)
-        self.scoreboard.waiting_message = "Press F to flip a coin"
+        self.scoreboard.waiting_message = [
+            ("Press ", theme.TEXT), ("F", theme.KEY_HIGHLIGHT), (" to flip a coin", theme.TEXT),
+        ]
         # V only exists here, so add it to the H controls panel, before Esc.
         self.scoreboard.controls.insert(-1, ("V", "Split / full-screen score", theme.TEXT))
         # Replace the scoreboard's own key handler so Q quits here too.
@@ -167,13 +172,13 @@ class GameApp:
     def open_camera_window(self):
         # Drag the window to any size. The picture is padded with black to
         # the window's shape (see show), so it is never squashed.
-        cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO)
-        cv2.resizeWindow(WINDOW, self.camera_place.width, self.camera_place.height)
-        cv2.moveWindow(WINDOW, self.camera_place.x, self.camera_place.y)
+        cv2.namedWindow(self.window, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO)
+        cv2.resizeWindow(self.window, self.camera_place.width, self.camera_place.height)
+        cv2.moveWindow(self.window, self.camera_place.x, self.camera_place.y)
         self.camera_shown = True
 
     def run(self):
-        print(TOSS_PROMPT + " " + KEYS_HELP)
+        print(TOSS_PROMPT)
         self.root.deiconify()
         self.root.after(1, self.tick)
         try:
@@ -210,6 +215,7 @@ class GameApp:
         self.toss_result = (text, time.monotonic())
         self.referee.reset_countdown()  # the video was paused
         self.scoreboard.game = SinglesGame(first_server=toss.server)
+        self.scoreboard.out_of_bounds = False
         self.scoreboard.toss_message = text
         self.scoreboard.redraw()
         self.scoreboard.announcer.speak(text)
@@ -217,6 +223,7 @@ class GameApp:
     def new_game(self):
         """Back to the coin toss, with the video paused."""
         self.scoreboard.game = None
+        self.scoreboard.out_of_bounds = False
         self.scoreboard.toss_message = None
         self.toss_result = None
         self.scoreboard.redraw()
@@ -227,7 +234,7 @@ class GameApp:
         self.full_screen = not self.full_screen
         if self.full_screen:
             self.camera_shown = False
-            cv2.destroyWindow(WINDOW)
+            cv2.destroyWindow(self.window)
             cv2.waitKey(1)  # let OpenCV close it
             self.root.attributes("-fullscreen", True)
             self.root.focus_force()
@@ -273,7 +280,7 @@ class GameApp:
             # Hidden in full-screen mode; keys then come from the scoreboard.
             self.show(self.frame, detections)
             key = cv2.waitKey(1) & 0xFF
-            if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+            if cv2.getWindowProperty(self.window, cv2.WND_PROP_VISIBLE) < 1:
                 self.quit()
                 return
             if key == 27:
@@ -289,12 +296,12 @@ class GameApp:
         if self.scoreboard.game.is_game_over:
             print("  Not counted: the game is over. Press N for a new game.")
         else:
-            self.scoreboard.record_point(call.winner)
+            self.scoreboard.record_point(call.winner, out_of_bounds=not call.is_in)
 
     def current_window_size(self):
         """The camera window's picture area in points, after any dragging."""
         try:
-            _, _, width, height = cv2.getWindowImageRect(WINDOW)
+            _, _, width, height = cv2.getWindowImageRect(self.window)
         except cv2.error:
             return self.window_size
         if width < 50 or height < 50:
@@ -325,23 +332,21 @@ class GameApp:
             if seconds_left is not None:
                 text = f"{seconds_left:.1f}"
                 # Right of the box, or left of it if it would run off the picture.
-                (text_w, _), _ = cv2.getTextSize(text, FONT, 0.8 * ui, max(1, round(2 * ui)))
+                (text_w, _), _ = cv2.getTextSize(text, FONT, TEXT_SIZE * ui, max(1, round(TEXT_THICKNESS * ui)))
                 x = bottom_right[0] + round(6 * ui)
                 if x + text_w + round(12 * ui) > image.shape[1]:
                     x = top_left[0] - round(18 * ui) - text_w
                 label(image, text, (x, top_left[1] - round(10 * ui)),
-                      size=0.8, colour=YELLOW, thickness=2, ui_scale=ui)
+                      size=TEXT_SIZE, colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
         if self.waiting_for_toss:
-            label(image, "PAUSED", (round(10 * ui), round(10 * ui)), size=0.6, ui_scale=ui)
-            label(image, TOSS_PROMPT, (round(10 * ui), round(44 * ui)), size=0.6,
-                  colour=YELLOW, thickness=2, ui_scale=ui)
+            label(image, "PAUSED", (round(10 * ui), round(10 * ui)),
+                  size=TEXT_SIZE, thickness=TEXT_THICKNESS, ui_scale=ui)
         elif self.toss_result is not None:
             text, shown_at = self.toss_result
             if time.monotonic() - shown_at < TOSS_RESULT_SECONDS:
-                label(image, text, (round(10 * ui), round(10 * ui)), size=0.8,
-                      colour=YELLOW, thickness=2, ui_scale=ui)
-        status_bar(image, f"{self.source.name}   |   {KEYS_HELP}", recording=False, ui_scale=ui)
-        cv2.imshow(WINDOW, image)
+                label(image, text, (round(10 * ui), round(10 * ui)), size=TEXT_SIZE,
+                      colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
+        cv2.imshow(self.window, image)
 
 
 def court_lines_in_pixels(homography):

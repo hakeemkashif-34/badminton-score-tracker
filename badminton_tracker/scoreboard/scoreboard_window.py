@@ -29,7 +29,7 @@ from badminton_tracker.rules.singles_game import (
 )
 from badminton_tracker.referee.coin_toss import toss_message_to_show
 from badminton_tracker.scoreboard import theme
-from badminton_tracker.scoreboard.announcer import Announcer, build_score_call
+from badminton_tracker.scoreboard.announcer import Announcer, build_rally_call, build_score_call
 from badminton_tracker.scoreboard.drawing import (
     blend_colours,
     draw_shuttle,
@@ -71,7 +71,9 @@ class ScoreboardWindow:
         self.announcer = announcer
         self.game = None  # None means we are waiting to choose the first server
         self.controls_are_open = False
-        self.waiting_message = "Press A or B to choose who serves first"
+        # Shown before the game starts, as (text, colour) parts on one line.
+        self.waiting_message = [("Press A or B to choose who serves first", theme.TEXT)]
+        self.out_of_bounds = False  # the last rally ended OUT
         self.toss_message = None  # shown until the first rally ends
         self.controls = list(CONTROLS_LIST)  # lines of the H controls panel
 
@@ -124,6 +126,7 @@ class ScoreboardWindow:
 
     def start_new_game(self):
         self.game = None
+        self.out_of_bounds = False
         self.redraw()
         self.announcer.speak("New game. Who serves first?")
 
@@ -132,13 +135,14 @@ class ScoreboardWindow:
         self.redraw()
         self.announcer.speak(build_score_call(self.game))
 
-    def record_point(self, rally_winner):
+    def record_point(self, rally_winner, out_of_bounds=False):
         try:
             self.game.record_rally_won_by(rally_winner)
         except GameOverError:
             return  # ignore extra presses after the game ends
+        self.out_of_bounds = out_of_bounds
         self.redraw()
-        self.announcer.speak(build_score_call(self.game))
+        self.announcer.speak(build_rally_call(self.game, out_of_bounds))
 
     def undo_point(self):
         if self.game is None:
@@ -147,6 +151,7 @@ class ScoreboardWindow:
             self.game.undo_last_point()
         except NothingToUndoError:
             return
+        self.out_of_bounds = False
         self.redraw()
         self.announcer.speak(build_score_call(self.game))
 
@@ -291,16 +296,6 @@ class ScoreboardWindow:
 
         self.draw_court_lines(to_pixels, pixels_per_metre)
 
-        # Quadrant numbers, shown subtly in the back corner of each service court,
-        # just inside the doubles long service line.
-        for quadrant, (left, top, right, bottom) in SERVICE_COURTS.items():
-            number_x = left + 1.25 if quadrant in QUADRANTS_ON_PLAYER_A_SIDE else right - 1.25
-            number_y = top + 0.5 if top < CENTRE_LINE_Y else bottom - 0.5
-            pixel_x, pixel_y = to_pixels(number_x, number_y)
-            number_colour = theme.BACKGROUND if quadrant == serving else blend_colours(theme.COURT_LINE, theme.COURT_SURFACE, 0.55)
-            canvas.create_text(pixel_x, pixel_y, text=str(quadrant.value),
-                               font=theme.font(0.33 * pixels_per_metre, "bold"), fill=number_colour)
-
         if serving is not None:
             left, top, right, bottom = SERVICE_COURTS[serving]
             shuttle_x, shuttle_y = to_pixels((left + right) / 2, (top + bottom) / 2)
@@ -348,7 +343,9 @@ class ScoreboardWindow:
         size = layout.message_font
 
         if self.game is None:
-            self.draw_fitted_parts(centre_x, centre_y, max_width, [(self.waiting_message, size, "bold", theme.TEXT)])
+            self.draw_fitted_parts(centre_x, centre_y, max_width, [
+                (text, size, "bold", colour) for text, colour in self.waiting_message
+            ])
             return
 
         if self.game.is_game_over:
@@ -365,7 +362,17 @@ class ScoreboardWindow:
         text = toss_message_to_show(self.game, self.toss_message)
         if text is None:
             text = f"{server.value} serves from the {self.game.service_court.value} side"
-        self.draw_fitted_parts(centre_x, centre_y, max_width, [(text, size, "bold", theme.PLAYER_COLOURS[server])])
+        line = (text, size, "bold", theme.PLAYER_COLOURS[server])
+        if not self.out_of_bounds:
+            self.draw_fitted_parts(centre_x, centre_y, max_width, [line])
+            return
+        # Two lines: "Out of bounds" above the serving line.
+        line_height = layout.message.height / 2
+        small = min(size, 0.62 * line_height)
+        self.draw_fitted_parts(centre_x, layout.message.y1 + 0.55 * line_height, max_width,
+                               [("Out of bounds", small, "bold", theme.TEXT)])
+        self.draw_fitted_parts(centre_x, layout.message.y2 - 0.55 * line_height, max_width,
+                               [(text, small, "bold", theme.PLAYER_COLOURS[server])])
 
     def draw_fitted_parts(self, centre_x, centre_y, max_width, parts):
         """Draw text parts side by side as one centred line, shrunk to fit max_width."""
@@ -381,17 +388,22 @@ class ScoreboardWindow:
             draw(max_width / total_width)
 
     def draw_controls_button(self, layout):
-        """A small rounded button in the bottom-right corner, lined up with the panels."""
-        button = layout.button
+        """A rounded button in the bottom-right corner: left half blue, right half orange."""
+        canvas = self.canvas
+        x1, y1, x2, y2 = layout.button
+        radius = (y2 - y1) / 2
+        middle = round((x1 + x2) / 2)
         label = "Hide controls" if self.controls_are_open else "Controls"
-        rounded_rectangle(
-            self.canvas, *button, button.height / 2,
-            fill=theme.PANEL_FILL, outline=theme.MUTED_TEXT if self.controls_are_open else theme.PANEL_BORDER,
-            width=1, tags="controls_button",
-        )
-        self.canvas.create_text(
-            *button.centre, text=label,
-            font=theme.font(layout.button_font, "bold"), fill=theme.MUTED_TEXT, tags="controls_button",
+        # A blue pill, then an orange pill over the right half, squared off at the middle.
+        rounded_rectangle(canvas, x1, y1, x2, y2, radius,
+                          fill=theme.PLAYER_COLOURS[Player.A], outline="", tags="controls_button")
+        rounded_rectangle(canvas, middle, y1, x2, y2, radius,
+                          fill=theme.PLAYER_COLOURS[Player.B], outline="", tags="controls_button")
+        canvas.create_rectangle(middle, round(y1), middle + radius, round(y2),
+                                fill=theme.PLAYER_COLOURS[Player.B], outline="", tags="controls_button")
+        canvas.create_text(
+            *layout.button.centre, text=label,
+            font=theme.font(layout.button_font, "bold"), fill=theme.TEXT, tags="controls_button",
         )
 
     def draw_controls_panel(self, centre_x, centre_y):

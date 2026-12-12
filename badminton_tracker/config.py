@@ -5,4 +5,4 @@
 PREFERRED_VOICE = "Evan (Enhanced)"
 
 # Speaking speed for the score call. The macOS default is about 175 to 200.
-SPEAKING_RATE_WORDS_PER_MINUTE = 150
+SPEAKING_RATE_WORDS_PER_MINUTE = 175

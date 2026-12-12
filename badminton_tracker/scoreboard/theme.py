@@ -13,6 +13,8 @@ PLAYER_COLOURS = {
     Player.B: "#ff8a1f",  # orange
 }
 
+KEY_HIGHLIGHT = "#50dc50"  # green, the same as the court outline on the camera window
+
 COURT_SURFACE = "#1b5e3b"  # dark green
 COURT_LINE = "#f2f2f2"
 NET = "#e6e6e6"
