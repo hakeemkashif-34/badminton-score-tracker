@@ -74,6 +74,12 @@ class StillShuttleTracker:
         self.seconds_left = self.still_seconds - still_for
         return None
 
+    def reset_countdown(self):
+        """Start the 2 seconds again, for when the video was paused.
+        A shuttle that already landed still can't score again."""
+        self.anchor = None
+        self.seconds_left = None
+
     def _wait_for_shuttle_to_leave(self, spot, time):
         if spot is not None and _distance(spot, self.landed_spot) <= self.tolerance_px:
             self.away_since = None

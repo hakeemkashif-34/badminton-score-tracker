@@ -71,6 +71,7 @@ class ScoreboardWindow:
         self.announcer = announcer
         self.game = None  # None means we are waiting to choose the first server
         self.controls_are_open = False
+        self.waiting_message = "Press A or B to choose who serves first"
 
         self.root.title("Badminton Score Tracker")
         self.root.configure(background=theme.BACKGROUND)
@@ -354,7 +355,7 @@ class ScoreboardWindow:
         message_font = theme.font(4.6 * self.unit, "bold")
 
         if self.game is None:
-            self.canvas.create_text(centre_x, centre_y, text="Press A or B to choose who serves first", font=message_font, fill=theme.TEXT)
+            self.canvas.create_text(centre_x, centre_y, text=self.waiting_message, font=message_font, fill=theme.TEXT)
             return
 
         if self.game.is_game_over:

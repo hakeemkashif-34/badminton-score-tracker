@@ -1,5 +1,8 @@
 """Score a real game: camera window plus scoreboard, in one loop.
 
+The game starts paused on a coin toss (F). Player A = heads, Player B =
+tails. N goes back to the coin toss.
+
 macOS only lets the main thread draw windows, for both Tkinter and
 OpenCV. So everything runs on the main thread: Tkinter's mainloop calls
 tick() over and over, and each tick reads one frame, runs the detector,
@@ -11,6 +14,7 @@ Tkinter is started before any OpenCV window opens, so both share
 Tkinter's Mac application object.
 """
 
+import random
 import sys
 import time
 from pathlib import Path
@@ -22,8 +26,11 @@ from badminton_tracker.camera.camera_picker import pick_camera
 from badminton_tracker.camera.display import GREEN, YELLOW, fit_to_window, label, status_bar, to_screen
 from badminton_tracker.camera.video_source import VideoSource, find_cameras
 from badminton_tracker.court.calibration import save_calibration
+from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel
 from badminton_tracker.referee.auto_referee import AutoReferee
+from badminton_tracker.referee.coin_toss import TOSS_PROMPT, describe_toss, flip_coin
 from badminton_tracker.referee.rally import describe_call
+from badminton_tracker.rules.singles_game import SinglesGame
 from badminton_tracker.scoreboard.announcer import Announcer
 from badminton_tracker.scoreboard.scoreboard_window import ScoreboardWindow
 
@@ -33,6 +40,10 @@ CAMERA_CALIBRATION_FILE = Path("calibration/camera.json")
 # Small enough to sit beside the scoreboard on a MacBook Air screen.
 VIDEO_WINDOW_SIZE = (720, 405)
 KEYS_HELP = "A point A   B point B   U undo   N new game   Q quit"
+# Thick enough to see on a blurry video, in the video window's pixels.
+COURT_LINE_THICKNESS = 4
+TOSS_RESULT_SECONDS = 4
+PAUSED_TICK_MS = 30
 
 
 def open_source(camera_index, video_path):
@@ -102,10 +113,15 @@ class GameApp:
         self.source = source
         self.detector = detector
         self.referee = AutoReferee(homography)
+        self.court_lines_px = court_lines_in_pixels(homography)
         self.frames_read = 0
         self.running = True
+        self.rng = random.Random()
+        self.frame = source.first_frame
+        self.toss_result = None  # (text, time shown) after a flip
 
         self.scoreboard = ScoreboardWindow(root, Announcer(), fullscreen=False)
+        self.scoreboard.waiting_message = "Press F to flip a coin"
         # Replace the scoreboard's own key handler so Q quits here too.
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
         root.protocol("WM_DELETE_WINDOW", self.quit)
@@ -114,7 +130,7 @@ class GameApp:
         cv2.moveWindow(WINDOW, 0, 0)
 
     def run(self):
-        print("Press A or B to choose who serves first. " + KEYS_HELP)
+        print(TOSS_PROMPT + " " + KEYS_HELP)
         self.root.deiconify()
         self.root.after(1, self.tick)
         try:
@@ -128,11 +144,36 @@ class GameApp:
             self.running = False
             self.root.destroy()
 
+    @property
+    def waiting_for_toss(self):
+        return self.scoreboard.game is None
+
     def handle_key(self, key):
         if key in ("q", "escape"):
             self.quit()
-        elif key in ("a", "b", "u", "n", "h"):
+        elif key == "f" and self.waiting_for_toss:
+            self.flip_coin()
+        elif key == "n":
+            self.new_game()
+        elif key == "h" or (key in ("a", "b", "u") and not self.waiting_for_toss):
             self.scoreboard.handle_key(key)
+
+    def flip_coin(self):
+        toss = flip_coin(self.rng)
+        text = describe_toss(toss)
+        print(text)
+        self.toss_result = (text, time.monotonic())
+        self.referee.reset_countdown()  # the video was paused
+        self.scoreboard.game = SinglesGame(first_server=toss.server)
+        self.scoreboard.redraw()
+        self.scoreboard.announcer.speak(text)
+
+    def new_game(self):
+        """Back to the coin toss, with the video paused."""
+        self.scoreboard.game = None
+        self.toss_result = None
+        self.scoreboard.redraw()
+        print(TOSS_PROMPT)
 
     def frame_time(self):
         """Seconds. A video uses its own clock, so it scores the same
@@ -144,19 +185,23 @@ class GameApp:
     def tick(self):
         if not self.running:
             return
-        frame = self.source.read()
-        if frame is None:
-            print(f"{self.source.name} stopped giving pictures.")
-            self.quit()
-            return
-        self.frames_read += 1
+        if self.waiting_for_toss:
+            # Paused: keep showing the last frame, detect and score nothing.
+            detections = []
+        else:
+            frame = self.source.read()
+            if frame is None:
+                print(f"{self.source.name} stopped giving pictures.")
+                self.quit()
+                return
+            self.frame = frame
+            self.frames_read += 1
+            detections = self.detector.detect(frame)
+            call = self.referee.update(detections, self.frame_time())
+            if call is not None:
+                self.on_rally(call)
 
-        detections = self.detector.detect(frame)
-        call = self.referee.update(detections, self.frame_time())
-        if call is not None:
-            self.on_rally(call)
-
-        self.show(frame, detections)
+        self.show(self.frame, detections)
         key = cv2.waitKey(1) & 0xFF
         if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
             self.quit()
@@ -167,20 +212,21 @@ class GameApp:
             self.handle_key(chr(key).lower())
 
         if self.running:
-            self.root.after(1, self.tick)
+            self.root.after(PAUSED_TICK_MS if self.waiting_for_toss else 1, self.tick)
 
     def on_rally(self, call):
         print(describe_call(call))
-        game = self.scoreboard.game
-        if game is None:
-            print("  Not counted: press A or B to choose who serves first.")
-        elif game.is_game_over:
+        if self.scoreboard.game.is_game_over:
             print("  Not counted: the game is over. Press N for a new game.")
         else:
             self.scoreboard.record_point(call.winner)
 
     def show(self, frame, detections):
         image, scale = fit_to_window(frame, VIDEO_WINDOW_SIZE)
+        for start, end in self.court_lines_px:
+            cv2.line(image, to_screen(start, scale), to_screen(end, scale), GREEN,
+                     COURT_LINE_THICKNESS, cv2.LINE_AA)
+
         best = max(detections, key=lambda d: d.confidence, default=None)
         if best is not None:
             top_left = to_screen((best.x1, best.y1), scale)
@@ -191,5 +237,20 @@ class GameApp:
             if seconds_left is not None:
                 label(image, f"{seconds_left:.1f}", (bottom_right[0] + 6, top_left[1] - 10),
                       size=0.8, colour=YELLOW, thickness=2)
+        if self.waiting_for_toss:
+            label(image, "PAUSED", (10, 10), size=0.6)
+            label(image, TOSS_PROMPT, (10, 44), size=0.6, colour=YELLOW, thickness=2)
+        elif self.toss_result is not None:
+            text, shown_at = self.toss_result
+            if time.monotonic() - shown_at < TOSS_RESULT_SECONDS:
+                label(image, text, (10, 10), size=0.8, colour=YELLOW, thickness=2)
         status_bar(image, f"{self.source.name}   |   {KEYS_HELP}", recording=False)
         cv2.imshow(WINDOW, image)
+
+
+def court_lines_in_pixels(homography):
+    """The singles court outline and the net line, as (start, end) video pixels."""
+    corners = COURT_CORNERS_M
+    lines_m = [(corners[i], corners[(i + 1) % 4]) for i in range(4)]
+    lines_m.append(((NET_X_M, 0.0), (NET_X_M, COURT_WIDTH_M)))
+    return [(court_to_pixel(homography, a), court_to_pixel(homography, b)) for a, b in lines_m]

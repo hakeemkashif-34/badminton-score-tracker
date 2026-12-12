@@ -14,6 +14,9 @@ class AutoReferee:
         """Countdown while the shuttle is still, else None."""
         return self.tracker.seconds_left
 
+    def reset_countdown(self):
+        self.tracker.reset_countdown()
+
     def update(self, detections, time):
         """A RallyCall on the frame the shuttle lands, otherwise None."""
         landing = self.tracker.update(detections, time)
