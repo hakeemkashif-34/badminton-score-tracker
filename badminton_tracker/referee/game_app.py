@@ -28,7 +28,7 @@ import cv2
 
 from badminton_tracker.camera.calibration_screen import CalibrationScreen
 from badminton_tracker.camera.camera_picker import pick_camera
-from badminton_tracker.camera.mac_cameras import iphone_cameras, list_mac_cameras
+from badminton_tracker.camera.mac_cameras import NO_IPHONE_MESSAGE, iphone_cameras, list_mac_cameras
 from badminton_tracker.camera.display import (
     FONT,
     GREEN,
@@ -90,10 +90,7 @@ def find_iphone_camera():
     except ImportError:
         sys.exit("Can't read the Mac's camera names. Run: pip install -r requirements.txt")
     if not iphones:
-        sys.exit(
-            "No iPhone camera found. Unlock the iPhone, put it near the Mac with "
-            "Wi-Fi and Bluetooth on, then try again."
-        )
+        sys.exit(NO_IPHONE_MESSAGE)
     if len(iphones) == 1:
         number, name = iphones[0]
         print(f"Using {name} (camera {number}).")

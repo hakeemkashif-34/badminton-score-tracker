@@ -11,6 +11,12 @@ from typing import NamedTuple
 
 CONTINUITY_CAMERA = "AVCaptureDeviceTypeContinuityCamera"
 
+# Continuity Camera only works with the iPhone locked.
+NO_IPHONE_MESSAGE = (
+    "No iPhone camera found. Lock the iPhone, put it near the Mac with "
+    "Wi-Fi and Bluetooth on, then try again."
+)
+
 
 class MacCamera(NamedTuple):
     name: str
