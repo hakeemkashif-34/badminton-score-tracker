@@ -45,6 +45,7 @@ from badminton_tracker.court.calibration import save_calibration
 from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel
 from badminton_tracker.referee.auto_referee import AutoReferee
 from badminton_tracker.referee.coin_toss import TOSS_PROMPT, describe_toss, flip_coin
+from badminton_tracker.referee.playback import PlaybackClock, detection_rate
 from badminton_tracker.referee.rally import describe_call
 from badminton_tracker.referee.screen_split import split_screen
 from badminton_tracker.referee.window_title import window_title
@@ -67,6 +68,8 @@ COURT_LINE_SCREEN_PX = 2.5
 LEAVE_FULL_SCREEN_MS = 700
 TOSS_RESULT_SECONDS = 4
 PAUSED_TICK_MS = 30
+# How often the terminal shows the detector's speed.
+RATE_PRINT_SECONDS = 5
 
 
 def open_source(camera_index, video_path):
@@ -139,6 +142,10 @@ class GameApp:
         self.referee = AutoReferee(homography)
         self.court_lines_px = court_lines_in_pixels(homography)
         self.frames_read = 0
+        self.playback = PlaybackClock(source.fps)  # keeps a video at its real speed
+        self.detections = []
+        self.rate_started = None
+        self.rate_frames = 0
         self.running = True
         self.rng = random.Random()
         self.frame = source.first_frame
@@ -262,23 +269,26 @@ class GameApp:
             return
         if self.waiting_for_toss:
             # Paused: keep showing the last frame, detect and score nothing.
-            detections = []
-        else:
-            frame = self.source.read()
+            self.playback.pause()
+            self.rate_started = None
+            self.detections = []
+        elif not self.source.is_file or self.skip_to_due_frame():
+            frame = self.source.read(wait=False)
             if frame is None:
                 print(f"{self.source.name} stopped giving pictures.")
                 self.quit()
                 return
             self.frame = frame
             self.frames_read += 1
-            detections = self.detector.detect(frame)
-            call = self.referee.update(detections, self.frame_time())
+            self.detections = self.detector.detect(frame)
+            self.count_detection()
+            call = self.referee.update(self.detections, self.frame_time())
             if call is not None:
                 self.on_rally(call)
 
         if self.camera_shown:
             # Hidden in full-screen mode; keys then come from the scoreboard.
-            self.show(self.frame, detections)
+            self.show(self.frame, self.detections)
             key = cv2.waitKey(1) & 0xFF
             if cv2.getWindowProperty(self.window, cv2.WND_PROP_VISIBLE) < 1:
                 self.quit()
@@ -290,6 +300,32 @@ class GameApp:
 
         if self.running:
             self.root.after(PAUSED_TICK_MS if self.waiting_for_toss else 1, self.tick)
+
+    def skip_to_due_frame(self):
+        """Video only: skip the frames the detector has no time for.
+        True if a frame is due now, False if the next one isn't due yet."""
+        count = self.playback.frames_to_take(time.monotonic(), self.frames_read)
+        if count == 0:
+            return False
+        self.source.skip(count - 1)
+        self.frames_read += count - 1
+        return True
+
+    def count_detection(self):
+        """Every few seconds, print how many frames per second the detector handles."""
+        now = time.monotonic()
+        if self.rate_started is None:
+            self.rate_started, self.rate_frames = now, 0
+            return
+        self.rate_frames += 1
+        seconds = now - self.rate_started
+        if seconds >= RATE_PRINT_SECONDS:
+            rate = detection_rate(self.rate_frames, seconds)
+            line = f"Detector: {rate:.1f} frames per second"
+            if self.source.is_file and rate < self.source.fps - 0.5:
+                line += f" (the video is {self.source.fps:.0f}, so the rest are skipped)"
+            print(line)
+            self.rate_started, self.rate_frames = now, 0
 
     def on_rally(self, call):
         print(describe_call(call))

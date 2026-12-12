@@ -35,7 +35,12 @@ from badminton_tracker.scoreboard.drawing import (
     draw_shuttle,
     rounded_rectangle,
 )
-from badminton_tracker.scoreboard.layout import COURT_LENGTH, COURT_WIDTH, scoreboard_layout
+from badminton_tracker.scoreboard.layout import (
+    COURT_LENGTH,
+    COURT_WIDTH,
+    DRAWN_SHORT_SERVICE_LINE_FROM_NET,
+    scoreboard_layout,
+)
 
 KEY_TO_PLAYER = {"a": Player.A, "b": Player.B}
 
@@ -50,7 +55,7 @@ CONTROLS_LIST = [
 
 # Real court size in metres (from layout.py). Seen from the camera, the length runs left to right.
 NET_X = COURT_LENGTH / 2
-SHORT_SERVICE_LINE_DISTANCE = 1.98  # from the net
+SHORT_SERVICE_LINE_DISTANCE = DRAWN_SHORT_SERVICE_LINE_FROM_NET  # from the net, drawing only
 DOUBLES_LONG_SERVICE_LINE_DISTANCE = 0.76  # in from the back line
 SINGLES_SIDELINE_DISTANCE = 0.46  # in from the outer sideline
 CENTRE_LINE_Y = COURT_WIDTH / 2

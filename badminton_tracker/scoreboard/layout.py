@@ -16,8 +16,16 @@ from badminton_tracker.rules.singles_game import Player
 COURT_LENGTH = 13.4
 COURT_WIDTH = 6.1
 
-# Share of the free height for each panel, top to bottom (as in the original).
-SCORE_SHARE, COURT_SHARE, MESSAGE_SHARE = 25, 50, 10
+# The short service lines are drawn 2/3 as far from the net as on a real
+# court (1.98 m), so the 4 service boxes stand out. Drawing only: IN/OUT
+# calls use the real court in court/geometry.py.
+DRAWN_SHORT_SERVICE_LINE_FROM_NET = 1.98 * 2 / 3
+
+# Share of the free height for each panel, top to bottom.
+SCORE_SHARE, COURT_SHARE, MESSAGE_SHARE = 24, 53, 8
+# Room around the court drawing, in units: beside it for the A and B labels, and above and below.
+COURT_SIDE_UNITS = 5
+COURT_MARGIN_UNITS = 4
 
 
 class Rect(NamedTuple):
@@ -64,8 +72,8 @@ class Layout(NamedTuple):
 
 
 def _court_drawing(court, unit):
-    side = 8 * unit
-    ppm = min((court.width - 2 * side) / COURT_LENGTH, (court.height - 6 * unit) / COURT_WIDTH)
+    side = COURT_SIDE_UNITS * unit
+    ppm = min((court.width - 2 * side) / COURT_LENGTH, (court.height - COURT_MARGIN_UNITS * unit) / COURT_WIDTH)
     left = court.x1 + (court.width - COURT_LENGTH * ppm) / 2
     top = court.y1 + (court.height - COURT_WIDTH * ppm) / 2
     return CourtDrawing(left, top, ppm, side)
@@ -86,8 +94,8 @@ def scoreboard_layout(width, height):
     court_height = free * COURT_SHARE / total_share
     # The court is wider than tall. In a narrow window, give it only the
     # height it needs and pass the rest to the score cards.
-    side = 8 * unit
-    court_needed = (panel_width - 2 * side) / COURT_LENGTH * COURT_WIDTH + 6 * unit
+    side = COURT_SIDE_UNITS * unit
+    court_needed = (panel_width - 2 * side) / COURT_LENGTH * COURT_WIDTH + COURT_MARGIN_UNITS * unit
     court_height = min(court_height, court_needed)
     score_height = free - court_height - message_height
 

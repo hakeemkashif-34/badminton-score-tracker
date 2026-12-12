@@ -86,13 +86,14 @@ class VideoSource:
         self.first_frame = frame
         return self
 
-    def read(self):
+    def read(self, wait=True):
         """The next frame, or None if the camera stopped giving pictures.
 
         A video file is played at its own speed rather than as fast as
-        possible, and starts over when it reaches the end.
+        possible (unless wait is False, when the caller keeps the time),
+        and starts over when it reaches the end.
         """
-        if self.is_file:
+        if self.is_file and wait:
             self._wait_for_next_file_frame()
         ok, frame = self.capture.read()
         if not ok and self.is_file:
@@ -110,6 +111,13 @@ class VideoSource:
             if delay > 0:
                 time.sleep(delay)
         self._last_frame_time = time.monotonic()
+
+    def skip(self, count):
+        """Drop frames without converting them to pictures. A file starts over at the end."""
+        for _ in range(count):
+            if not self.capture.grab() and self.is_file:
+                self.capture.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                self.capture.grab()
 
     def release(self):
         self.capture.release()
