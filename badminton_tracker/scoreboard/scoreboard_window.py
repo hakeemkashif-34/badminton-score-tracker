@@ -66,7 +66,7 @@ QUADRANTS_ON_PLAYER_A_SIDE = (Quadrant.TOP_LEFT, Quadrant.BOTTOM_LEFT)
 
 
 class ScoreboardWindow:
-    def __init__(self, root, announcer):
+    def __init__(self, root, announcer, fullscreen=True):
         self.root = root
         self.announcer = announcer
         self.game = None  # None means we are waiting to choose the first server
@@ -76,8 +76,13 @@ class ScoreboardWindow:
         self.root.configure(background=theme.BACKGROUND)
         screen_width = self.root.winfo_screenwidth()
         screen_height = self.root.winfo_screenheight()
-        self.root.geometry(f"{screen_width}x{screen_height}+0+0")
-        self.root.attributes("-fullscreen", True)
+        if fullscreen:
+            self.root.geometry(f"{screen_width}x{screen_height}+0+0")
+            self.root.attributes("-fullscreen", True)
+        else:
+            # A normal window on the right half, so the camera window fits beside it.
+            width, height = screen_width // 2, screen_height // 2
+            self.root.geometry(f"{width}x{height}+{screen_width - width}+0")
 
         self.canvas = tk.Canvas(self.root, background=theme.BACKGROUND, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
@@ -94,7 +99,9 @@ class ScoreboardWindow:
     # ----- Keys and game actions -----
 
     def on_key_press(self, event):
-        key = event.keysym.lower()
+        self.handle_key(event.keysym.lower())
+
+    def handle_key(self, key):
         if key == "escape":
             self.root.destroy()
         elif key == "n":

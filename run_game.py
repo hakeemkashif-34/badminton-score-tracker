@@ -1,0 +1,59 @@
+"""Score a singles game by itself:
+
+    python run_game.py [--camera N | --video PATH] [--imgsz 960] [--recalibrate]
+
+Uses the saved court calibration, or asks you to click the 4 corners if
+there isn't one. Prints one line per rally, then updates the scoreboard
+and says the score.
+"""
+
+import argparse
+import sys
+import tkinter as tk
+
+from badminton_tracker.court.calibration import load_calibration
+from badminton_tracker.court.geometry import compute_homography
+from badminton_tracker.detector.detector import MODEL_PATH, ShuttleDetector
+from badminton_tracker.referee.game_app import GameApp, calibrate, calibration_file_for, open_source
+
+DEFAULT_IMAGE_SIZE = 960
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Score a singles game from the camera or a video")
+    source_group = parser.add_mutually_exclusive_group()
+    source_group.add_argument("--camera", type=int, help="camera number, skips the picker")
+    source_group.add_argument("--video", help="recorded video file to use instead of a camera")
+    parser.add_argument("--imgsz", type=int, default=DEFAULT_IMAGE_SIZE,
+                        help=f"detector image size (default {DEFAULT_IMAGE_SIZE})")
+    parser.add_argument("--recalibrate", action="store_true", help="click the court corners again")
+    args = parser.parse_args()
+
+    try:
+        detector = ShuttleDetector(MODEL_PATH, args.imgsz)
+    except FileNotFoundError as error:
+        sys.exit(str(error))
+
+    # Tkinter first, before any OpenCV window, so they share one Mac app.
+    root = tk.Tk()
+    root.withdraw()
+
+    source = open_source(args.camera, args.video)
+    calibration_path = calibration_file_for(args.video)
+    corners = None if args.recalibrate else load_calibration(calibration_path, source.frame_size)
+    if corners is None:
+        print(f"No calibration at {calibration_path}. Click the 4 singles court corners, then press Enter.")
+        homography = calibrate(source, calibration_path)
+        if homography is None:
+            source.release()
+            sys.exit("Not calibrated, so the game can't start.")
+    else:
+        print(f"Using saved calibration: {calibration_path}")
+        homography = compute_homography(corners)
+
+    print(f"Video: {source.name}. Model on {detector.device} at --imgsz {args.imgsz}.")
+    GameApp(root, source, detector, homography).run()
+
+
+if __name__ == "__main__":
+    main()
