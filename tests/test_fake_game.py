@@ -1,7 +1,7 @@
 """A whole game scored from fake detections: no camera, no model.
 
-Each rally is a shuttle flying across the court, landing, lying still
-for a few seconds, then being picked up.
+Each rally is a shuttle in the air (not detected), touching the floor,
+maybe sliding, lying still for a few seconds, then being picked up.
 """
 
 import pytest
@@ -24,7 +24,8 @@ OUT_PAST_A = (-60, 250)  # Player A wins
 
 
 def shuttle_at(x, y, confidence=0.9):
-    return Detection(x - 5, y - 5, x + 5, y + 5, confidence)
+    """A box whose bottom-centre (floor point) is at (x, y)."""
+    return Detection(x - 5, y - 10, x + 5, y, confidence)
 
 
 class FakeMatch:
@@ -45,13 +46,20 @@ class FakeMatch:
             self.game.record_rally_won_by(call.winner)
             self.spoken.append(build_score_call(self.game))
 
-    def rally(self, landing_spot, still_seconds=3.0):
-        # In flight: 1 second, moving 30 px a frame, plus a stray weak box.
-        for i in range(FPS):
-            self.frame([shuttle_at(100 + 30 * i, 200), shuttle_at(50, 50, confidence=0.3)])
+    def rally(self, landing_spot, still_seconds=3.0, slides_to=None):
+        # In the air for 1 second: the detector only sees shuttles on the floor.
+        for _ in range(FPS):
+            self.frame([])
+        # Touches the floor, then slides 20 px a frame to where it stops.
+        x, y = landing_spot
+        if slides_to is not None:
+            end_x, end_y = slides_to
+            steps = max(1, round(max(abs(end_x - x), abs(end_y - y)) / 20))
+            for step in range(steps):
+                self.frame([shuttle_at(x + (end_x - x) * step / steps, y + (end_y - y) * step / steps)])
+            x, y = slides_to
         # Lying on the floor, with a little detector wobble.
         for i in range(round(still_seconds * FPS)):
-            x, y = landing_spot
             self.frame([shuttle_at(x + (i % 3) * 3, y - (i % 2) * 4)])
         # Picked up: gone for 2 seconds.
         for _ in range(2 * FPS):
@@ -68,7 +76,7 @@ def test_player_a_wins_21_love():
     assert match.game.score_for(Player.B) == 0
     assert match.game.winner == Player.A
     assert len(match.calls) == 21
-    assert match.calls[0] == "Rally to Player A: IN on Player B's half."
+    assert match.calls[0] == "Rally to Player A: IN on Player B's half (2.5 m inside the line)."
     assert match.spoken[-1] == "Game. Player A wins, 21, love."
 
 
@@ -88,8 +96,8 @@ def test_close_game_with_every_kind_of_call():
     assert match.game.score_for(Player.B) == 21
     assert match.game.winner == Player.B
     assert len(match.calls) == 40
-    assert "Rally to Player A: OUT on Player A's half." in match.calls
-    assert "Rally to Player B: OUT on Player B's half." in match.calls
+    assert "Rally to Player A: OUT on Player A's half (0.6 m outside the line)." in match.calls
+    assert "Rally to Player B: OUT on Player B's half (0.6 m outside the line)." in match.calls
     assert match.spoken[-1] == "Game. Player B wins, 21 to 19."
 
 
@@ -117,10 +125,44 @@ def test_shuttle_left_on_the_floor_scores_once():
     assert len(match.calls) == 1
 
 
+def test_lands_in_then_slides_out_is_called_in():
+    match = FakeMatch()
+
+    match.rally((1300, 250), slides_to=(1450, 250))
+
+    assert match.calls == ["Rally to Player A: IN on Player B's half (0.4 m inside the line)."]
+    assert match.game.score_for(Player.A) == 1
+
+
+def test_lands_out_then_slides_in_is_called_out():
+    match = FakeMatch()
+
+    match.rally((1380, 250), slides_to=(1200, 250))
+
+    assert match.calls == ["Rally to Player B: OUT on Player B's half (0.4 m outside the line)."]
+    assert match.game.score_for(Player.B) == 1
+
+
+def test_slides_across_the_net_uses_the_half_it_touched_first():
+    match = FakeMatch()
+
+    match.rally((600, 250), slides_to=(800, 250))  # touched Player A's half
+
+    assert match.game.score_for(Player.B) == 1
+
+
+def test_still_for_1_second_scores():
+    match = FakeMatch()
+
+    match.rally(IN_ON_B, still_seconds=1.1)
+
+    assert len(match.calls) == 1
+
+
 def test_short_stop_is_not_a_rally():
     match = FakeMatch()
 
-    match.rally(IN_ON_B, still_seconds=1.5)
+    match.rally(IN_ON_B, still_seconds=0.8)
 
     assert match.calls == []
     assert match.game.score_for(Player.A) == 0
@@ -130,6 +172,15 @@ def test_countdown_is_shown_while_the_shuttle_is_still():
     referee = AutoReferee(compute_homography(FLAT_CORNERS_PX))
 
     referee.update([shuttle_at(*IN_ON_B)], 0.0)
-    referee.update([shuttle_at(*IN_ON_B)], 0.5)
+    referee.update([shuttle_at(*IN_ON_B)], 0.4)
 
-    assert referee.seconds_left == pytest.approx(1.5)
+    assert referee.seconds_left == pytest.approx(0.6)
+
+
+def test_contact_point_is_shown_while_the_shuttle_slides():
+    referee = AutoReferee(compute_homography(FLAT_CORNERS_PX))
+
+    referee.update([shuttle_at(1300, 250)], 0.0)
+    referee.update([shuttle_at(1340, 250)], 0.1)
+
+    assert referee.contact == pytest.approx((1300, 250))
