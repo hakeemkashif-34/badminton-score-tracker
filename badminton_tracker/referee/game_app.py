@@ -41,7 +41,7 @@ CAMERA_CALIBRATION_FILE = Path("calibration/camera.json")
 VIDEO_WINDOW_SIZE = (720, 405)
 KEYS_HELP = "A point A   B point B   U undo   N new game   Q quit"
 # Thick enough to see on a blurry video, in the video window's pixels.
-COURT_LINE_THICKNESS = 4
+COURT_LINE_THICKNESS = 3
 TOSS_RESULT_SECONDS = 4
 PAUSED_TICK_MS = 30
 
