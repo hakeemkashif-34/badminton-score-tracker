@@ -24,3 +24,10 @@ def flip_coin(rng):
 def describe_toss(toss):
     """For example: "Tails. Player B serves first." """
     return f"{toss.side}. {toss.server.value} serves first."
+
+
+def toss_message_to_show(game, toss_text):
+    """The toss result for the scoreboard until the first rally ends, else None."""
+    if game is None or toss_text is None or game.history:
+        return None
+    return toss_text

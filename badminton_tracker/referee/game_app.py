@@ -3,6 +3,11 @@
 The game starts paused on a coin toss (F). Player A = heads, Player B =
 tails. N goes back to the coin toss.
 
+The camera window fills the left two thirds of the screen and the
+scoreboard the rest. V switches to a full-screen scoreboard, with the
+camera window hidden but detection, scoring and voice still running,
+and back again.
+
 macOS only lets the main thread draw windows, for both Tkinter and
 OpenCV. So everything runs on the main thread: Tkinter's mainloop calls
 tick() over and over, and each tick reads one frame, runs the detector,
@@ -39,22 +44,23 @@ from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET
 from badminton_tracker.referee.auto_referee import AutoReferee
 from badminton_tracker.referee.coin_toss import TOSS_PROMPT, describe_toss, flip_coin
 from badminton_tracker.referee.rally import describe_call
+from badminton_tracker.referee.screen_split import split_screen
 from badminton_tracker.rules.singles_game import SinglesGame
+from badminton_tracker.scoreboard import theme
 from badminton_tracker.scoreboard.announcer import Announcer
 from badminton_tracker.scoreboard.scoreboard_window import ScoreboardWindow
 
 WINDOW = "Badminton game"
 CALIBRATE_WINDOW = "Calibrate the court"
 CAMERA_CALIBRATION_FILE = Path("calibration/camera.json")
-# The camera window starts at this share of the screen width, and the
-# scoreboard takes the rest. Both can be dragged to any size.
-VIDEO_WINDOW_SHARE = 2 / 3
 # A Retina screen has 2 real pixels per point. The picture is made at the
 # window's real pixel size, so macOS shows it without stretching it.
 PIXELS_PER_POINT = 2
-KEYS_HELP = "A point A   B point B   U undo   N new game   Q quit"
+KEYS_HELP = "A point A   B point B   U undo   N new game   V split / full-screen score   Q quit"
 # How thick the court lines look on screen, whatever the window size.
-COURT_LINE_SCREEN_PX = 2
+COURT_LINE_SCREEN_PX = 2.5
+# Wait for macOS to finish leaving full screen before placing the windows.
+LEAVE_FULL_SCREEN_MS = 700
 TOSS_RESULT_SECONDS = 4
 PAUSED_TICK_MS = 30
 
@@ -133,23 +139,36 @@ class GameApp:
         self.frame = source.first_frame
         self.toss_result = None  # (text, time shown) after a flip
 
-        screen_w = root.winfo_screenwidth()
-        video_w = round(screen_w * VIDEO_WINDOW_SHARE)
-        frame_w, frame_h = source.frame_size
-        self.window_size = (video_w, round(video_w * frame_h / frame_w))
+        self.full_screen = False
+        self.camera_shown = False
+        self.camera_place, scoreboard_place = self.split_places()
+        self.window_size = (self.camera_place.width, self.camera_place.height)
 
-        self.scoreboard = ScoreboardWindow(root, Announcer(), fullscreen=False,
-                                           window_width=screen_w - video_w)
+        self.scoreboard = ScoreboardWindow(root, Announcer(), fullscreen=False, place=scoreboard_place)
         self.scoreboard.waiting_message = "Press F to flip a coin"
+        # V only exists here, so add it to the H controls panel, before Esc.
+        self.scoreboard.controls.insert(-1, ("V", "Split / full-screen score", theme.TEXT))
         # Replace the scoreboard's own key handler so Q quits here too.
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
         root.protocol("WM_DELETE_WINDOW", self.quit)
+        self.open_camera_window()
 
+    def split_places(self):
+        """Camera on the left two thirds, scoreboard on the rest, full height.
+
+        The height is the usable screen height, so the windows sit
+        between the menu bar and the Dock."""
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = min(self.root.winfo_screenheight(), self.root.wm_maxsize()[1])
+        return split_screen(screen_w, screen_h)
+
+    def open_camera_window(self):
         # Drag the window to any size. The picture is padded with black to
         # the window's shape (see show), so it is never squashed.
         cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO)
-        cv2.resizeWindow(WINDOW, *self.window_size)
-        cv2.moveWindow(WINDOW, 0, 0)
+        cv2.resizeWindow(WINDOW, self.camera_place.width, self.camera_place.height)
+        cv2.moveWindow(WINDOW, self.camera_place.x, self.camera_place.y)
+        self.camera_shown = True
 
     def run(self):
         print(TOSS_PROMPT + " " + KEYS_HELP)
@@ -177,6 +196,8 @@ class GameApp:
             self.flip_coin()
         elif key == "n":
             self.new_game()
+        elif key == "v":
+            self.toggle_full_screen()
         elif key == "h" or (key in ("a", "b", "u") and not self.waiting_for_toss):
             self.scoreboard.handle_key(key)
 
@@ -187,15 +208,38 @@ class GameApp:
         self.toss_result = (text, time.monotonic())
         self.referee.reset_countdown()  # the video was paused
         self.scoreboard.game = SinglesGame(first_server=toss.server)
+        self.scoreboard.toss_message = text
         self.scoreboard.redraw()
         self.scoreboard.announcer.speak(text)
 
     def new_game(self):
         """Back to the coin toss, with the video paused."""
         self.scoreboard.game = None
+        self.scoreboard.toss_message = None
         self.toss_result = None
         self.scoreboard.redraw()
         print(TOSS_PROMPT)
+
+    def toggle_full_screen(self):
+        """V: full-screen scoreboard with the camera window hidden, or back to the split."""
+        self.full_screen = not self.full_screen
+        if self.full_screen:
+            self.camera_shown = False
+            cv2.destroyWindow(WINDOW)
+            cv2.waitKey(1)  # let OpenCV close it
+            self.root.attributes("-fullscreen", True)
+            self.root.focus_force()
+        else:
+            self.root.attributes("-fullscreen", False)
+            self.root.after(LEAVE_FULL_SCREEN_MS, self.restore_split)
+
+    def restore_split(self):
+        if self.full_screen or self.camera_shown or not self.running:
+            return
+        self.camera_place, scoreboard_place = self.split_places()
+        x, y, width, height = scoreboard_place
+        self.root.geometry(f"{width}x{height}+{x}+{y}")
+        self.open_camera_window()
 
     def frame_time(self):
         """Seconds. A video uses its own clock, so it scores the same
@@ -223,15 +267,17 @@ class GameApp:
             if call is not None:
                 self.on_rally(call)
 
-        self.show(self.frame, detections)
-        key = cv2.waitKey(1) & 0xFF
-        if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
-            self.quit()
-            return
-        if key == 27:
-            self.handle_key("escape")
-        elif key != 255:
-            self.handle_key(chr(key).lower())
+        if self.camera_shown:
+            # Hidden in full-screen mode; keys then come from the scoreboard.
+            self.show(self.frame, detections)
+            key = cv2.waitKey(1) & 0xFF
+            if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+                self.quit()
+                return
+            if key == 27:
+                self.handle_key("escape")
+            elif key != 255:
+                self.handle_key(chr(key).lower())
 
         if self.running:
             self.root.after(PAUSED_TICK_MS if self.waiting_for_toss else 1, self.tick)

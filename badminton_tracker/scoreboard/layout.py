@@ -1,0 +1,135 @@
+"""Where each scoreboard panel goes, and how big its text is, for any window.
+
+Pure arithmetic, no Tk, so it can be tested. Sizes are in screen pixels.
+
+A wide window (full screen) keeps the original look: the 2 score cards
+side by side. A tall, narrow window (beside the camera window) stacks
+the cards, and gives the court only the height it needs, so everything
+grows to fill the window.
+"""
+
+from typing import NamedTuple
+
+from badminton_tracker.rules.singles_game import Player
+
+# The court drawn on the scoreboard, in metres. The length runs left to right.
+COURT_LENGTH = 13.4
+COURT_WIDTH = 6.1
+
+# Share of the free height for each panel, top to bottom (as in the original).
+SCORE_SHARE, COURT_SHARE, MESSAGE_SHARE = 25, 50, 10
+
+
+class Rect(NamedTuple):
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+
+    @property
+    def width(self):
+        return self.x2 - self.x1
+
+    @property
+    def height(self):
+        return self.y2 - self.y1
+
+    @property
+    def centre(self):
+        return ((self.x1 + self.x2) / 2, (self.y1 + self.y2) / 2)
+
+
+class CourtDrawing(NamedTuple):
+    left: float
+    top: float
+    pixels_per_metre: float
+    side_label_space: float  # room for the A and B labels beside the court
+
+
+class Layout(NamedTuple):
+    unit: float
+    gap: float
+    score: Rect
+    cards: dict  # Player -> Rect
+    cards_stacked: bool
+    name_font: float
+    digit_font: float
+    badge_font: float
+    court: Rect
+    court_drawing: CourtDrawing
+    message: Rect
+    message_font: float
+    button: Rect
+    button_font: float
+
+
+def _court_drawing(court, unit):
+    side = 8 * unit
+    ppm = min((court.width - 2 * side) / COURT_LENGTH, (court.height - 6 * unit) / COURT_WIDTH)
+    left = court.x1 + (court.width - COURT_LENGTH * ppm) / 2
+    top = court.y1 + (court.height - COURT_WIDTH * ppm) / 2
+    return CourtDrawing(left, top, ppm, side)
+
+
+def scoreboard_layout(width, height):
+    unit = min(width, height) / 100
+    gap = 2 * unit
+    panel_width = min(width - 2 * gap, 1.7 * height)
+    left = (width - panel_width) / 2
+    right = left + panel_width
+    button_height = 4.2 * unit
+
+    # 5 gaps: above the score, between the 4 rows, and below the button.
+    free = height - 5 * gap - button_height
+    total_share = SCORE_SHARE + COURT_SHARE + MESSAGE_SHARE
+    message_height = free * MESSAGE_SHARE / total_share
+    court_height = free * COURT_SHARE / total_share
+    # The court is wider than tall. In a narrow window, give it only the
+    # height it needs and pass the rest to the score cards.
+    side = 8 * unit
+    court_needed = (panel_width - 2 * side) / COURT_LENGTH * COURT_WIDTH + 6 * unit
+    court_height = min(court_height, court_needed)
+    score_height = free - court_height - message_height
+
+    score = Rect(left, gap, right, gap + score_height)
+    court = Rect(left, score.y2 + gap, right, score.y2 + gap + court_height)
+    message = Rect(left, court.y2 + gap, right, court.y2 + gap + message_height)
+    button_width = 15 * unit
+    button = Rect(right - button_width, message.y2 + gap, right, message.y2 + gap + button_height)
+
+    # Score cards.
+    pad = 2.5 * unit
+    inner = Rect(score.x1 + pad, score.y1 + pad, score.x2 - pad, score.y2 - pad)
+    stacked = score.height > 0.6 * panel_width
+    if stacked:
+        card_height = (inner.height - pad) / 2
+        cards = {
+            Player.A: Rect(inner.x1, inner.y1, inner.x2, inner.y1 + card_height),
+            Player.B: Rect(inner.x1, inner.y2 - card_height, inner.x2, inner.y2),
+        }
+    else:
+        card_width = (inner.width - pad) / 2
+        cards = {
+            Player.A: Rect(inner.x1, inner.y1, inner.x1 + card_width, inner.y2),
+            Player.B: Rect(inner.x2 - card_width, inner.y1, inner.x2, inner.y2),
+        }
+    card = cards[Player.A]
+    name_font = min(0.17 * card.height, 0.11 * card.width)
+    digit_font = min(0.75 * card.height, 0.69 * card.width)
+
+    return Layout(
+        unit=unit,
+        gap=gap,
+        score=score,
+        cards=cards,
+        cards_stacked=stacked,
+        name_font=name_font,
+        digit_font=digit_font,
+        badge_font=0.5 * name_font,
+        court=court,
+        court_drawing=_court_drawing(court, unit),
+        message=message,
+        message_font=min(0.45 * message.height, (message.width - 4 * unit) / 19),
+        button=button,
+        button_font=1.9 * unit,
+    )
