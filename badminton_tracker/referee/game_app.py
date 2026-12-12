@@ -153,8 +153,9 @@ class GameApp:
         self.scoreboard.waiting_message = [
             ("Press ", theme.TEXT), ("F", theme.KEY_HIGHLIGHT), (" to flip a coin", theme.TEXT),
         ]
-        # V only exists here, so add it to the H controls panel, before Esc.
+        # V and Q only exist here, so add them to the H controls panel, before Esc.
         self.scoreboard.controls.insert(-1, ("V", "Split / full-screen score", theme.TEXT))
+        self.scoreboard.controls.insert(-1, ("Q", "Quit", theme.TEXT))
         # Replace the scoreboard's own key handler so Q quits here too.
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
         root.protocol("WM_DELETE_WINDOW", self.quit)
