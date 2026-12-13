@@ -27,12 +27,19 @@ from badminton_tracker.rules.singles_game import (
     SinglesGame,
     other_player,
 )
+from badminton_tracker.referee.coin_toss import toss_message_to_show
 from badminton_tracker.scoreboard import theme
-from badminton_tracker.scoreboard.announcer import Announcer, build_score_call
+from badminton_tracker.scoreboard.announcer import Announcer, build_rally_call, build_score_call
 from badminton_tracker.scoreboard.drawing import (
     blend_colours,
     draw_shuttle,
     rounded_rectangle,
+)
+from badminton_tracker.scoreboard.layout import (
+    COURT_LENGTH,
+    COURT_WIDTH,
+    DRAWN_SHORT_SERVICE_LINE_FROM_NET,
+    scoreboard_layout,
 )
 
 KEY_TO_PLAYER = {"a": Player.A, "b": Player.B}
@@ -46,11 +53,9 @@ CONTROLS_LIST = [
     ("Esc", "Quit", theme.TEXT),
 ]
 
-# Real court size in metres. Seen from the camera, the length runs left to right.
-COURT_LENGTH = 13.4
-COURT_WIDTH = 6.1
+# Real court size in metres (from layout.py). Seen from the camera, the length runs left to right.
 NET_X = COURT_LENGTH / 2
-SHORT_SERVICE_LINE_DISTANCE = 1.98  # from the net
+SHORT_SERVICE_LINE_DISTANCE = DRAWN_SHORT_SERVICE_LINE_FROM_NET  # from the net, drawing only
 DOUBLES_LONG_SERVICE_LINE_DISTANCE = 0.76  # in from the back line
 SINGLES_SIDELINE_DISTANCE = 0.46  # in from the outer sideline
 CENTRE_LINE_Y = COURT_WIDTH / 2
@@ -66,18 +71,28 @@ QUADRANTS_ON_PLAYER_A_SIDE = (Quadrant.TOP_LEFT, Quadrant.BOTTOM_LEFT)
 
 
 class ScoreboardWindow:
-    def __init__(self, root, announcer):
+    def __init__(self, root, announcer, fullscreen=True, place=None):
         self.root = root
         self.announcer = announcer
         self.game = None  # None means we are waiting to choose the first server
         self.controls_are_open = False
+        # Shown before the game starts, as (text, colour) parts on one line.
+        self.waiting_message = [("Press A or B to choose who serves first", theme.TEXT)]
+        self.out_of_bounds = False  # the last rally ended OUT
+        self.toss_message = None  # shown until the first rally ends
+        self.controls = list(CONTROLS_LIST)  # lines of the H controls panel
 
         self.root.title("Badminton Score Tracker")
         self.root.configure(background=theme.BACKGROUND)
         screen_width = self.root.winfo_screenwidth()
         screen_height = self.root.winfo_screenheight()
-        self.root.geometry(f"{screen_width}x{screen_height}+0+0")
-        self.root.attributes("-fullscreen", True)
+        if fullscreen:
+            self.root.geometry(f"{screen_width}x{screen_height}+0+0")
+            self.root.attributes("-fullscreen", True)
+        elif place is not None:
+            # A normal window at (x, y, width, height), beside the camera window.
+            x, y, width, height = place
+            self.root.geometry(f"{width}x{height}+{x}+{y}")
 
         self.canvas = tk.Canvas(self.root, background=theme.BACKGROUND, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
@@ -94,7 +109,9 @@ class ScoreboardWindow:
     # ----- Keys and game actions -----
 
     def on_key_press(self, event):
-        key = event.keysym.lower()
+        self.handle_key(event.keysym.lower())
+
+    def handle_key(self, key):
         if key == "escape":
             self.root.destroy()
         elif key == "n":
@@ -114,6 +131,7 @@ class ScoreboardWindow:
 
     def start_new_game(self):
         self.game = None
+        self.out_of_bounds = False
         self.redraw()
         self.announcer.speak("New game. Who serves first?")
 
@@ -122,13 +140,14 @@ class ScoreboardWindow:
         self.redraw()
         self.announcer.speak(build_score_call(self.game))
 
-    def record_point(self, rally_winner):
+    def record_point(self, rally_winner, out_of_bounds=False):
         try:
             self.game.record_rally_won_by(rally_winner)
         except GameOverError:
             return  # ignore extra presses after the game ends
+        self.out_of_bounds = out_of_bounds
         self.redraw()
-        self.announcer.speak(build_score_call(self.game))
+        self.announcer.speak(build_rally_call(self.game, out_of_bounds))
 
     def undo_point(self):
         if self.game is None:
@@ -137,6 +156,7 @@ class ScoreboardWindow:
             self.game.undo_last_point()
         except NothingToUndoError:
             return
+        self.out_of_bounds = False
         self.redraw()
         self.announcer.speak(build_score_call(self.game))
 
@@ -154,51 +174,37 @@ class ScoreboardWindow:
         canvas = self.canvas
         canvas.delete("all")
 
-        screen_width = canvas.winfo_width()
-        screen_height = canvas.winfo_height()
-        if screen_width < 100 or screen_height < 100:  # not shown on screen yet
-            screen_width = self.root.winfo_screenwidth()
-            screen_height = self.root.winfo_screenheight()
+        width = canvas.winfo_width()
+        height = canvas.winfo_height()
+        if width < 100 or height < 100:  # not shown on screen yet
+            width = self.root.winfo_screenwidth()
+            height = self.root.winfo_screenheight()
 
-        # All sizes are a share of the screen height, so the layout scales.
-        self.unit = screen_height / 100
-        gap = 2 * self.unit
-        panel_width = min(screen_width - 2 * gap, 1.7 * screen_height)
-        panel_left = (screen_width - panel_width) / 2
-        panel_right = panel_left + panel_width
-
-        score_top = gap
-        score_bottom = score_top + 25 * self.unit
-        court_top = score_bottom + gap
-        court_bottom = court_top + 50 * self.unit
-        message_top = court_bottom + gap
-        message_bottom = message_top + 10 * self.unit
-
-        self.draw_score_panel(panel_left, score_top, panel_right, score_bottom)
-        self.draw_court_panel(panel_left, court_top, panel_right, court_bottom)
-        self.draw_message_panel(panel_left, message_top, panel_right, message_bottom)
-        self.draw_controls_button(panel_right, message_bottom + gap)
+        # Every size comes from the window size, so the layout fills any window.
+        layout = scoreboard_layout(width, height)
+        self.unit = layout.unit
+        self.draw_score_panel(layout)
+        self.draw_court_panel(layout)
+        self.draw_message_panel(layout)
+        self.draw_controls_button(layout)
         if self.controls_are_open:
-            self.draw_controls_panel(screen_width / 2, (court_top + court_bottom) / 2)
+            self.draw_controls_panel(width / 2, layout.court.centre[1])
 
-    def draw_panel_box(self, x1, y1, x2, y2):
+    def draw_panel_box(self, rect):
         rounded_rectangle(
-            self.canvas, x1, y1, x2, y2, radius=2.5 * self.unit,
+            self.canvas, *rect, radius=2.5 * self.unit,
             fill=theme.PANEL_FILL, outline=theme.PANEL_BORDER, width=1,
         )
 
-    def draw_score_panel(self, x1, y1, x2, y2):
-        self.draw_panel_box(x1, y1, x2, y2)
-        padding = 2.5 * self.unit
-        card_width = (x2 - x1 - 3 * padding) / 2
+    def draw_score_panel(self, layout):
+        self.draw_panel_box(layout.score)
+        for player, card in layout.cards.items():
+            self.draw_score_card(card, player, layout)
 
-        for index, player in enumerate((Player.A, Player.B)):
-            card_left = x1 + padding + index * (card_width + padding)
-            self.draw_score_card(card_left, y1 + padding, card_left + card_width, y2 - padding, player)
-
-    def draw_score_card(self, x1, y1, x2, y2, player):
+    def draw_score_card(self, card, player, layout):
         canvas = self.canvas
         unit = self.unit
+        x1, y1, x2, y2 = card
         player_colour = theme.PLAYER_COLOURS[player]
         is_highlighted = player == self.highlighted_player()
         radius = 2 * unit
@@ -220,29 +226,35 @@ class ScoreboardWindow:
 
         rounded_rectangle(canvas, x1, y1, x2, y2, radius, fill=card_fill, outline=border_colour, width=border_width)
 
-        centre_x = (x1 + x2) / 2
-        canvas.create_text(
-            centre_x, y1 + 3.6 * unit, text=player.value.upper(),
-            font=theme.font(3.4 * unit, "bold"), fill=player_colour,
-        )
-        score = 0 if self.game is None else self.game.score_for(player)
-        canvas.create_text(
-            centre_x, (y1 + 5.5 * unit + y2) / 2 + 0.5 * unit, text=str(score),
-            font=theme.font(15 * unit, "bold"), fill=theme.TEXT,
-        )
-
+        badge_left = None
         if is_highlighted:
             badge_text = "WINNER" if self.game.is_game_over else "SERVING"
-            self.draw_badge(x2 - 1.6 * unit, y1 + 1.6 * unit, badge_text, player_colour)
+            badge_left = self.draw_badge(x2 - 0.95 * layout.badge_font, y1 + 0.95 * layout.badge_font,
+                                         badge_text, player_colour, layout.badge_font)
 
-    def draw_badge(self, right_x, top_y, text, colour):
-        """A small pill-shaped label, anchored at its top-right corner."""
-        unit = self.unit
-        badge_font = theme.font(1.7 * unit, "bold")
-        badge_height = 3.2 * unit
+        # Player name centred at the top, or at the left if it would run into the badge.
+        name_y = y1 + 1.06 * layout.name_font
+        name = canvas.create_text(
+            card.centre[0], name_y, text=player.value.upper(),
+            font=theme.font(layout.name_font, "bold"), fill=player_colour,
+        )
+        if badge_left is not None and canvas.bbox(name)[2] > badge_left - unit:
+            canvas.itemconfigure(name, anchor="w")
+            canvas.coords(name, x1 + 0.95 * layout.badge_font, name_y)
+
+        score = 0 if self.game is None else self.game.score_for(player)
+        canvas.create_text(
+            card.centre[0], (y1 + 1.6 * layout.name_font + y2) / 2 + 0.5 * unit, text=str(score),
+            font=theme.font(layout.digit_font, "bold"), fill=theme.TEXT,
+        )
+
+    def draw_badge(self, right_x, top_y, text, colour, font_size):
+        """A small pill-shaped label, anchored at its top-right corner. Returns its left edge."""
+        badge_font = theme.font(font_size, "bold")
+        badge_height = 1.9 * font_size
         text_item = self.canvas.create_text(0, 0, text=text, font=badge_font, anchor="w")
         text_left, _, text_right, _ = self.canvas.bbox(text_item)
-        badge_width = (text_right - text_left) + 3 * unit
+        badge_width = (text_right - text_left) + 1.75 * font_size
         self.canvas.delete(text_item)
 
         left_x = right_x - badge_width
@@ -254,21 +266,16 @@ class ScoreboardWindow:
             (left_x + right_x) / 2, top_y + badge_height / 2, text=text,
             font=badge_font, fill=theme.BACKGROUND,
         )
+        return left_x
 
-    def draw_court_panel(self, x1, y1, x2, y2):
-        self.draw_panel_box(x1, y1, x2, y2)
+    def draw_court_panel(self, layout):
+        self.draw_panel_box(layout.court)
         canvas = self.canvas
-        unit = self.unit
-
-        # Fit the court in the panel at its real proportions, leaving room for the A and B labels.
-        side_label_space = 8 * unit
-        available_width = (x2 - x1) - 2 * side_label_space
-        available_height = (y2 - y1) - 6 * unit
-        pixels_per_metre = min(available_width / COURT_LENGTH, available_height / COURT_WIDTH)
+        drawing = layout.court_drawing
+        pixels_per_metre = drawing.pixels_per_metre
+        court_left, court_top = drawing.left, drawing.top
         court_pixel_width = COURT_LENGTH * pixels_per_metre
         court_pixel_height = COURT_WIDTH * pixels_per_metre
-        court_left = (x1 + x2 - court_pixel_width) / 2
-        court_top = (y1 + y2 - court_pixel_height) / 2
 
         def to_pixels(metres_x, metres_y):
             return court_left + metres_x * pixels_per_metre, court_top + metres_y * pixels_per_metre
@@ -294,25 +301,18 @@ class ScoreboardWindow:
 
         self.draw_court_lines(to_pixels, pixels_per_metre)
 
-        # Quadrant numbers, shown subtly in the back corner of each service court,
-        # just inside the doubles long service line.
-        for quadrant, (left, top, right, bottom) in SERVICE_COURTS.items():
-            number_x = left + 1.25 if quadrant in QUADRANTS_ON_PLAYER_A_SIDE else right - 1.25
-            number_y = top + 0.5 if top < CENTRE_LINE_Y else bottom - 0.5
-            pixel_x, pixel_y = to_pixels(number_x, number_y)
-            number_colour = theme.BACKGROUND if quadrant == serving else blend_colours(theme.COURT_LINE, theme.COURT_SURFACE, 0.55)
-            canvas.create_text(pixel_x, pixel_y, text=str(quadrant.value), font=theme.font(2.4 * unit, "bold"), fill=number_colour)
-
         if serving is not None:
             left, top, right, bottom = SERVICE_COURTS[serving]
             shuttle_x, shuttle_y = to_pixels((left + right) / 2, (top + bottom) / 2)
             cork_direction = 1 if serving in QUADRANTS_ON_PLAYER_A_SIDE else -1  # cork points at the net
-            draw_shuttle(canvas, shuttle_x, shuttle_y, 9 * unit, cork_direction, theme.TEXT, theme.BACKGROUND)
+            draw_shuttle(canvas, shuttle_x, shuttle_y, 1.23 * pixels_per_metre, cork_direction, theme.TEXT, theme.BACKGROUND)
 
         # A and B labels beside each half.
+        side = drawing.side_label_space
+        label_font = theme.font(min(0.82 * pixels_per_metre, 0.75 * side), "bold")
         court_middle_y = court_top + court_pixel_height / 2
-        for player, label_x in ((Player.A, court_left - side_label_space / 2), (Player.B, court_left + court_pixel_width + side_label_space / 2)):
-            canvas.create_text(label_x, court_middle_y, text=player.name, font=theme.font(6 * unit, "bold"), fill=theme.PLAYER_COLOURS[player])
+        for player, label_x in ((Player.A, court_left - side / 2), (Player.B, court_left + court_pixel_width + side / 2)):
+            canvas.create_text(label_x, court_middle_y, text=player.name, font=label_font, fill=theme.PLAYER_COLOURS[player])
 
     def draw_court_lines(self, to_pixels, pixels_per_metre):
         canvas = self.canvas
@@ -341,45 +341,82 @@ class ScoreboardWindow:
             fill=theme.NET, width=line_width * 2.6, capstyle="round",
         )
 
-    def draw_message_panel(self, x1, y1, x2, y2):
-        self.draw_panel_box(x1, y1, x2, y2)
-        centre_x, centre_y = (x1 + x2) / 2, (y1 + y2) / 2
-        message_font = theme.font(4.6 * self.unit, "bold")
+    def draw_message_panel(self, layout):
+        self.draw_panel_box(layout.message)
+        centre_x, centre_y = layout.message.centre
+        max_width = layout.message.width - 4 * self.unit
+        size = layout.message_font
 
         if self.game is None:
-            self.canvas.create_text(centre_x, centre_y, text="Press A or B to choose who serves first", font=message_font, fill=theme.TEXT)
+            self.draw_fitted_parts(centre_x, centre_y, max_width, [
+                (text, size, "bold", colour) for text, colour in self.waiting_message
+            ])
             return
 
         if self.game.is_game_over:
             winner = self.game.winner
             winner_score = self.game.score_for(winner)
             loser_score = self.game.score_for(other_player(winner))
-            self.draw_centred_message_parts(centre_x, centre_y, [
-                (f"{winner.value} wins {winner_score} to {loser_score}", message_font, theme.PLAYER_COLOURS[winner]),
-                ("     Press N for a new game", theme.font(2.6 * self.unit), theme.MUTED_TEXT),
+            self.draw_fitted_parts(centre_x, centre_y, max_width, [
+                (f"{winner.value} wins {winner_score} to {loser_score}", size, "bold", theme.PLAYER_COLOURS[winner]),
+                ("     Press N for a new game", 0.57 * size, "normal", theme.MUTED_TEXT),
             ])
             return
 
         server = self.game.server
-        side = self.game.service_court.value
-        self.canvas.create_text(
-            centre_x, centre_y, text=f"{server.value} serves from the {side} side",
-            font=message_font, fill=theme.PLAYER_COLOURS[server],
-        )
+        text = toss_message_to_show(self.game, self.toss_message)
+        if text is None:
+            text = f"{server.value} serves from the {self.game.service_court.value} side"
+        line = (text, size, "bold", theme.PLAYER_COLOURS[server])
+        if not self.out_of_bounds:
+            self.draw_fitted_parts(centre_x, centre_y, max_width, [line])
+            return
+        # Two lines: "Out of bounds" above the serving line.
+        line_height = layout.message.height / 2
+        small = min(size, 0.62 * line_height)
+        self.draw_fitted_parts(centre_x, layout.message.y1 + 0.55 * line_height, max_width,
+                               [("Out of bounds", small, "bold", theme.TEXT)])
+        self.draw_fitted_parts(centre_x, layout.message.y2 - 0.55 * line_height, max_width,
+                               [(text, small, "bold", theme.PLAYER_COLOURS[server])])
 
-    def draw_controls_button(self, right_x, top_y):
-        """A small rounded button in the bottom-right corner, lined up with the panels."""
-        unit = self.unit
-        button_width, button_height = 15 * unit, 4.2 * unit
+    def draw_fitted_parts(self, centre_x, centre_y, max_width, parts):
+        """Draw text parts side by side as one centred line, shrunk to fit max_width."""
+        def draw(shrink):
+            return self.draw_centred_message_parts(centre_x, centre_y, [
+                (text, theme.font(size * shrink, weight), colour) for text, size, weight, colour in parts
+            ])
+
+        items, total_width = draw(1.0)
+        if total_width > max_width:
+            for item in items:
+                self.canvas.delete(item)
+            draw(max_width / total_width)
+
+    def draw_controls_button(self, layout):
+        """A dark rounded button in the bottom-right corner. Its border is
+        blue on the left half and orange on the right half."""
+        canvas = self.canvas
+        x1, y1, x2, y2 = (round(v) for v in layout.button)
+        middle = round((x1 + x2) / 2)
+        corner = round(min((x2 - x1) / 2, (y2 - y1) / 2))
+        border_width = 0.45 * self.unit  # the same as a highlighted score card's border
         label = "Hide controls" if self.controls_are_open else "Controls"
-        rounded_rectangle(
-            self.canvas, right_x - button_width, top_y, right_x, top_y + button_height, button_height / 2,
-            fill=theme.PANEL_FILL, outline=theme.MUTED_TEXT if self.controls_are_open else theme.PANEL_BORDER,
-            width=1, tags="controls_button",
-        )
-        self.canvas.create_text(
-            right_x - button_width / 2, top_y + button_height / 2, text=label,
-            font=theme.font(1.9 * unit, "bold"), fill=theme.MUTED_TEXT, tags="controls_button",
+
+        rounded_rectangle(canvas, x1, y1, x2, y2, corner / 2,
+                          fill=theme.PANEL_FILL, outline="", tags="controls_button")
+        # Each half of the border is one smoothed line, curved at the end like rounded_rectangle.
+        for colour, end_x, inner_x in (
+            (theme.PLAYER_COLOURS[Player.A], x1, x1 + corner),
+            (theme.PLAYER_COLOURS[Player.B], x2, x2 - corner),
+        ):
+            canvas.create_line(
+                middle, y1, inner_x, y1, end_x, y1, end_x, y1 + corner,
+                end_x, y2 - corner, end_x, y2, inner_x, y2, middle, y2,
+                smooth=True, fill=colour, width=border_width, joinstyle="round", tags="controls_button",
+            )
+        canvas.create_text(
+            *layout.button.centre, text=label,
+            font=theme.font(layout.button_font, "bold"), fill=theme.TEXT, tags="controls_button",
         )
 
     def draw_controls_panel(self, centre_x, centre_y):
@@ -387,8 +424,8 @@ class ScoreboardWindow:
         canvas = self.canvas
         unit = self.unit
         row_height = 6.2 * unit
-        panel_width = 44 * unit
-        panel_height = 11 * unit + row_height * len(CONTROLS_LIST)
+        panel_width = 56 * unit
+        panel_height = 11 * unit + row_height * len(self.controls)
         left = centre_x - panel_width / 2
         top = centre_y - panel_height / 2
 
@@ -402,7 +439,7 @@ class ScoreboardWindow:
 
         key_cap_width, key_cap_height = 8 * unit, 4.4 * unit
         key_cap_left = left + 5 * unit
-        for row, (key_label, description, colour) in enumerate(CONTROLS_LIST):
+        for row, (key_label, description, colour) in enumerate(self.controls):
             row_middle_y = top + 9 * unit + row_height * (row + 0.5)
             rounded_rectangle(
                 canvas, key_cap_left, row_middle_y - key_cap_height / 2,
@@ -425,6 +462,7 @@ class ScoreboardWindow:
         total_width = next_x
         for item in items:
             self.canvas.move(item, centre_x - total_width / 2, 0)
+        return items, total_width
 
 
 def main():

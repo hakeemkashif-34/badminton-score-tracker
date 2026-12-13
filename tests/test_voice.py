@@ -16,7 +16,7 @@ Samantha            en_US    # Hello! My name is Samantha.
 
 def test_default_voice_settings():
     assert config.PREFERRED_VOICE == "Evan (Enhanced)"
-    assert config.SPEAKING_RATE_WORDS_PER_MINUTE == 150
+    assert config.SPEAKING_RATE_WORDS_PER_MINUTE == 175
 
 
 def test_reads_voice_names_from_say_listing():

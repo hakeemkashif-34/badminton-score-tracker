@@ -19,10 +19,12 @@ def _camera_backend():
     return cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_ANY
 
 
-def find_cameras(max_index=6):
-    """[(index, snapshot frame)] for every camera that gives a picture."""
+def find_cameras(max_index=6, indices=None):
+    """[(index, snapshot frame)] for every camera that gives a picture.
+
+    indices limits the search to those camera numbers."""
     found = []
-    for index in range(max_index):
+    for index in (range(max_index) if indices is None else indices):
         capture = cv2.VideoCapture(index, _camera_backend())
         if capture.isOpened():
             frame = None
@@ -70,7 +72,9 @@ class VideoSource:
                 "has Camera access in System Settings, Privacy and Security."
             )
         _request_resolution(capture)
-        return cls(capture, f"camera {index}", is_file=False)._start()
+        source = cls(capture, f"camera {index}", is_file=False)
+        source.camera_number = index
+        return source._start()
 
     @classmethod
     def from_file(cls, path):
@@ -86,13 +90,14 @@ class VideoSource:
         self.first_frame = frame
         return self
 
-    def read(self):
+    def read(self, wait=True):
         """The next frame, or None if the camera stopped giving pictures.
 
         A video file is played at its own speed rather than as fast as
-        possible, and starts over when it reaches the end.
+        possible (unless wait is False, when the caller keeps the time),
+        and starts over when it reaches the end.
         """
-        if self.is_file:
+        if self.is_file and wait:
             self._wait_for_next_file_frame()
         ok, frame = self.capture.read()
         if not ok and self.is_file:

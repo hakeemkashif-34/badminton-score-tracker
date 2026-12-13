@@ -36,10 +36,13 @@ class Recorder:
     def is_recording(self):
         return self.writer is not None
 
-    def start(self, fps, frame_size):
-        self.folder.mkdir(parents=True, exist_ok=True)
-        name = datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".mp4"
-        self.path = self.folder / name
+    def start(self, fps, frame_size, path=None):
+        """Start recording, to path if given, else to a new date-time name in the folder."""
+        if path is None:
+            name = datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".mp4"
+            path = self.folder / name
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         self.writer, self.codec = open_writer(self.path, fps, frame_size)
         print(f"Recording to {self.path} ({self.codec})")
         return self.path

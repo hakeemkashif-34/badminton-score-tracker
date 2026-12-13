@@ -36,6 +36,18 @@ def build_score_call(game):
     return f"{score}. {server.value} serves from the {game.service_court.value} side."
 
 
+# The Mac's say command reads [[slnc 500]] as half a second of silence.
+PAUSE_AFTER_OUT = "[[slnc 500]]"
+
+
+def build_rally_call(game, out_of_bounds):
+    """The score call, with "Out of bounds." and a short pause first when the rally ended OUT."""
+    call = build_score_call(game)
+    if out_of_bounds:
+        return f"Out of bounds. {PAUSE_AFTER_OUT} {call}"
+    return call
+
+
 def installed_voice_names(say_voice_listing):
     """Read voice names from the output of `say -v '?'`.
 
