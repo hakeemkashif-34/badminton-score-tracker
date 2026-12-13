@@ -70,7 +70,7 @@ func TestPageIsServed(t *testing.T) {
 	if !strings.Contains(response.Header.Get("Content-Type"), "text/html") {
 		t.Fatalf("content type %q", response.Header.Get("Content-Type"))
 	}
-	for _, want := range []string{"#2f8cff", "#ff8a1f", "/ws", "serves from the", ">replay<", "event.replay"} {
+	for _, want := range []string{"#2f8cff", "#ff8a1f", "/ws", "serves from the"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page is missing %q", want)
 		}
@@ -181,17 +181,30 @@ func TestRelayStopsWhenRedisCloses(t *testing.T) {
 	}
 }
 
-func TestReplayLabelIsAboveTheScoresAndHiddenAtFirst(t *testing.T) {
+func TestLabelIsAboveTheScoresAndHiddenUntilTheFirstScore(t *testing.T) {
 	text := string(page)
-	label := strings.Index(text, `id="replay"`)
+	label := strings.Index(text, `id="game-label"`)
 	scores := strings.Index(text, `class="cards"`)
 
 	if label < 0 || scores < 0 || label > scores {
-		t.Fatal("the REPLAY label must come before the 2 scores")
+		t.Fatal("the LIVE or REPLAY label must come before the 2 scores")
 	}
 	tag := text[strings.LastIndex(text[:label], "<"):]
 	tag = tag[:strings.Index(tag, ">")]
 	if !strings.Contains(tag, "hidden") {
-		t.Fatalf("the REPLAY label should start hidden, for live games: %s", tag)
+		t.Fatalf("the label should stay hidden until the first score says live or replay: %s", tag)
+	}
+}
+
+func TestLiveGameShowsLiveAndReplayShowsReplay(t *testing.T) {
+	text := string(page)
+	for _, want := range []string{
+		`event.replay ? "REPLAY" : "LIVE"`,
+		`getElementById("game-label").textContent = gameLabel(event)`,
+		`getElementById("game-label").hidden = false`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("page is missing %q", want)
+		}
 	}
 }
