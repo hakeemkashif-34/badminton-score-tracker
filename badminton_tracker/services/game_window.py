@@ -24,6 +24,7 @@ from badminton_tracker.referee.game_keys import GAME_CONTROLS, SHARED_KEYS
 from badminton_tracker.referee.screen_split import split_screen
 from badminton_tracker.scoreboard import theme
 from badminton_tracker.scoreboard.announcer import Announcer
+from badminton_tracker.scoreboard.layout import game_label
 from badminton_tracker.scoreboard.scoreboard_window import ScoreboardWindow
 from badminton_tracker.services.bus import NO_REDIS_MESSAGE
 from badminton_tracker.services.events import KEYS, key_event
@@ -66,7 +67,7 @@ class GameWindow:
         ]
         # V and L only exist in a game, so add them to the H controls panel, before Esc.
         self.scoreboard.controls[-1:-1] = GAME_CONTROLS
-        self.scoreboard.replay = replay  # the REPLAY label above the scores
+        self.scoreboard.label = game_label(replay)  # LIVE or REPLAY above the scores
         # Replace the scoreboard's own key handler.
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
         root.protocol("WM_DELETE_WINDOW", self.quit)

@@ -42,16 +42,16 @@
   }
   .message.A { color: var(--a); }
   .message.B { color: var(--b); }
-  .replay {
+  .game-label {
     align-self: center; padding: 0.6vmin 2.5vmin; border: 1px solid var(--muted); border-radius: 99px;
     color: var(--muted); font-weight: 700; font-size: 3.5vmin; letter-spacing: 0.15em;
   }
-  .replay[hidden] { display: none; }
+  .game-label[hidden] { display: none; }
   .status { text-align: center; color: var(--muted); font-size: 3.5vmin; min-height: 1.2em; }
 </style>
 </head>
 <body>
-  <div class="replay" id="replay" hidden>REPLAY</div>
+  <div class="game-label" id="game-label" hidden></div>
   <div class="cards">
     <div class="card A" id="card-A">
       <div class="name">PLAYER A</div>
@@ -70,8 +70,13 @@
 <script>
   const NAMES = { A: "Player A", B: "Player B" };
 
+  function gameLabel(event) {
+    return event.replay ? "REPLAY" : "LIVE";
+  }
+
   function show(event) {
-    document.getElementById("replay").hidden = !event.replay;  // no label in a live game
+    document.getElementById("game-label").textContent = gameLabel(event);
+    document.getElementById("game-label").hidden = false;
     const lit = event.game_over ? event.winner : event.server;
     for (const player of ["A", "B"]) {
       document.getElementById("points-" + player).textContent = event.score[player];

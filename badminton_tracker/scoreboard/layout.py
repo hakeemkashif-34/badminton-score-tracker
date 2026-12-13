@@ -7,8 +7,8 @@ side by side. A tall, narrow window (beside the camera window) stacks
 the cards, and gives the court only the height it needs, so everything
 grows to fill the window.
 
-In a replay, a small REPLAY label sits above the 2 score cards, which
-move down a little to make room.
+In a game, a small LIVE or REPLAY label sits above the 2 score cards,
+which move down a little to make room. The manual scoreboard has none.
 """
 
 from typing import NamedTuple
@@ -30,9 +30,10 @@ SCORE_SHARE, COURT_SHARE, MESSAGE_SHARE = 24, 53, 8
 COURT_SIDE_UNITS = 5
 COURT_MARGIN_UNITS = 4
 
+LIVE_LABEL = "LIVE"
 REPLAY_LABEL = "REPLAY"
 # The label's text size, as a share of the player name's.
-REPLAY_FONT_SHARE = 0.45
+LABEL_FONT_SHARE = 0.45
 
 
 class Rect(NamedTuple):
@@ -76,8 +77,8 @@ class Layout(NamedTuple):
     message_font: float
     button: Rect
     button_font: float
-    replay_label: object  # Rect above the score cards in a replay, None in a live game
-    replay_font: float
+    label: object  # Rect above the score cards for LIVE or REPLAY, or None for no label
+    label_font: float
 
 
 def _court_drawing(court, unit):
@@ -86,6 +87,11 @@ def _court_drawing(court, unit):
     left = court.x1 + (court.width - COURT_LENGTH * ppm) / 2
     top = court.y1 + (court.height - COURT_WIDTH * ppm) / 2
     return CourtDrawing(left, top, ppm, side)
+
+
+def game_label(replay):
+    """The label above the scores: REPLAY for a replayed video, LIVE for a live game."""
+    return REPLAY_LABEL if replay else LIVE_LABEL
 
 
 def _score_cards(inner, pad, stacked):
@@ -107,7 +113,7 @@ def _name_font(card):
     return min(0.17 * card.height, 0.11 * card.width)
 
 
-def scoreboard_layout(width, height, replay=False):
+def scoreboard_layout(width, height, labelled=False):
     unit = min(width, height) / 100
     gap = 2 * unit
     panel_width = min(width - 2 * gap, 1.7 * height)
@@ -138,13 +144,13 @@ def scoreboard_layout(width, height, replay=False):
     inner = Rect(score.x1 + pad, score.y1 + pad, score.x2 - pad, score.y2 - pad)
     stacked = score.height > 0.6 * panel_width
     cards = _score_cards(inner, pad, stacked)
-    replay_label, replay_font = None, 0.0
-    if replay:
-        # Sized from the live game's name text, then the cards start below it.
-        replay_font = REPLAY_FONT_SHARE * _name_font(cards[Player.A])
+    label, label_font = None, 0.0
+    if labelled:
+        # Sized from the unlabelled name text, then the cards start below it.
+        label_font = LABEL_FONT_SHARE * _name_font(cards[Player.A])
         label_top = score.y1 + 0.6 * unit
-        replay_label = Rect(inner.x1, label_top, inner.x2, label_top + 1.6 * replay_font)
-        inner = Rect(inner.x1, replay_label.y2 + 0.4 * unit, inner.x2, inner.y2)
+        label = Rect(inner.x1, label_top, inner.x2, label_top + 1.6 * label_font)
+        inner = Rect(inner.x1, label.y2 + 0.4 * unit, inner.x2, inner.y2)
         cards = _score_cards(inner, pad, stacked)
     card = cards[Player.A]
     name_font = _name_font(card)
@@ -165,6 +171,6 @@ def scoreboard_layout(width, height, replay=False):
         message_font=min(0.45 * message.height, (message.width - 4 * unit) / 19),
         button=button,
         button_font=2.4 * unit,
-        replay_label=replay_label,
-        replay_font=replay_font,
+        label=label,
+        label_font=label_font,
     )
