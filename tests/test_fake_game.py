@@ -76,7 +76,7 @@ def test_player_a_wins_21_love():
     assert match.game.score_for(Player.B) == 0
     assert match.game.winner == Player.A
     assert len(match.calls) == 21
-    assert match.calls[0] == "Rally to Player A: IN on Player B's half (2.5 m inside the line)."
+    assert match.calls[0] == "Rally to Player A: IN on Player B's half (contact: IN, 2.5 m inside; stopped: IN, 2.5 m inside)."
     assert match.spoken[-1] == "Game. Player A wins, 21, love."
 
 
@@ -96,8 +96,8 @@ def test_close_game_with_every_kind_of_call():
     assert match.game.score_for(Player.B) == 21
     assert match.game.winner == Player.B
     assert len(match.calls) == 40
-    assert "Rally to Player A: OUT on Player A's half (0.6 m outside the line)." in match.calls
-    assert "Rally to Player B: OUT on Player B's half (0.6 m outside the line)." in match.calls
+    assert "Rally to Player A: OUT on Player A's half (contact: OUT, 0.6 m outside; stopped: OUT, 0.6 m outside)." in match.calls
+    assert "Rally to Player B: OUT on Player B's half (contact: OUT, 0.6 m outside; stopped: OUT, 0.6 m outside)." in match.calls
     assert match.spoken[-1] == "Game. Player B wins, 21 to 19."
 
 
@@ -130,7 +130,7 @@ def test_lands_in_then_slides_out_is_called_in():
 
     match.rally((1300, 250), slides_to=(1430, 250))  # stops 0.9 m out
 
-    assert match.calls == ["Rally to Player A: IN on Player B's half (0.4 m inside the line)."]
+    assert match.calls == ["Rally to Player A: IN on Player B's half (contact: IN, 0.4 m inside; stopped: OUT, 0.9 m outside)."]
     assert match.game.score_for(Player.A) == 1
 
 
@@ -139,7 +139,7 @@ def test_lands_out_then_slides_in_is_called_out():
 
     match.rally((1380, 250), slides_to=(1200, 250))
 
-    assert match.calls == ["Rally to Player B: OUT on Player B's half (0.4 m outside the line)."]
+    assert match.calls == ["Rally to Player B: OUT on Player B's half (contact: OUT, 0.4 m outside; stopped: IN, 1.4 m inside)."]
     assert match.game.score_for(Player.B) == 1
 
 

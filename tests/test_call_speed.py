@@ -95,9 +95,9 @@ def test_ignored_message_at_most_once_per_second():
 # 2. Faster calls
 
 def test_still_second_counts_from_when_it_stopped_not_from_confirmation(referee):
-    # A bounce is seen 2 m away first, then the shuttle lies still from frame 1.
+    # A bounce is seen 6 m away first, then the shuttle lies still from frame 1.
     # The bounce is never confirmed, but the 1 second still keeps counting.
-    referee.update([shuttle_at(800, 250)], 0.0)
+    referee.update([shuttle_at(400, 250)], 0.0)
     calls = feed(referee, [shuttle_at(1000, 250)], 1 / FPS, 2.0)
 
     assert len(calls) == 1
@@ -107,10 +107,10 @@ def test_still_second_counts_from_when_it_stopped_not_from_confirmation(referee)
 
 
 def test_landing_waits_for_the_contact_to_be_confirmed(referee):
-    # A slow detector: a bounce seen 2 m away at 0, then the shuttle lies
+    # A slow detector: a bounce seen 6 m away at 0, then the shuttle lies
     # still from 0.4. The bounce is forgotten at 2.0, the new contact at 2.4
     # is confirmed at 3.2, and only then is the call made.
-    referee.update([shuttle_at(800, 250)], 0.0)
+    referee.update([shuttle_at(400, 250)], 0.0)
     calls = []
     for i in range(1, 10):
         t = round(i * 0.4, 1)

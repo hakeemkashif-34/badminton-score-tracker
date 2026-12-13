@@ -1,0 +1,117 @@
+"""A shuttle that lands IN and slides out is still called IN.
+
+Flat test view: 100 pixels = 1 metre. Times in seconds, 30 frames a second.
+"""
+
+import pytest
+
+from badminton_tracker.court.geometry import compute_homography
+from badminton_tracker.detector.detector import Detection
+from badminton_tracker.referee.auto_referee import SLIDE_RADIUS_M, AutoReferee
+from badminton_tracker.referee.rally import decide_rally, describe_call
+
+FPS = 30
+FLAT_CORNERS_PX = [(0, 0), (1340, 0), (1340, 518), (0, 518)]
+
+
+def shuttle_at(x, y, confidence=0.9):
+    return Detection(x - 5, y - 10, x + 5, y, confidence)
+
+
+def feed(referee, detections, start, seconds):
+    calls = []
+    for i in range(round(seconds * FPS)):
+        t = start + i / FPS
+        call = referee.update(detections, t)
+        if call is not None:
+            calls.append((t, call))
+    return calls
+
+
+@pytest.fixture
+def homography():
+    return compute_homography(FLAT_CORNERS_PX)
+
+
+@pytest.fixture
+def referee(homography):
+    return AutoReferee(homography)
+
+
+def test_lands_in_and_slides_3_m_out_is_called_in(referee):
+    # Touches down 0.4 m inside the back line, slides 20 px a frame to 3 m out.
+    calls = []
+    for i in range(18):
+        x = 1300 + i * 20
+        call = referee.update([shuttle_at(x, 250)], i / FPS)
+        assert call is None
+    calls = feed(referee, [shuttle_at(1640, 250)], 18 / FPS, 1.5)
+
+    assert len(calls) == 1
+    call = calls[0][1]
+    assert call.is_in is True
+    assert call.winner.name == "A"
+    assert call.distance_m == pytest.approx(0.4)
+    assert call.stop_is_in is False
+    assert call.stop_distance_m == pytest.approx(3.0)
+
+
+def test_contact_is_kept_when_the_slide_is_missed_for_under_1_second(referee):
+    # Seen touching down IN, then missed for 0.7 s while it slides fast
+    # (a blurry, fast shuttle), then seen lying 3 m out.
+    feed(referee, [shuttle_at(1300, 250)], 0.0, 0.1)  # 3 frames: confirmed
+    feed(referee, [], 0.1, 0.7)
+    calls = feed(referee, [shuttle_at(1640, 250)], 0.8, 1.5)
+
+    assert len(calls) == 1
+    assert calls[0][1].is_in is True
+    assert referee.last_landing.contact == (1300, 250)
+
+
+def test_contact_is_forgotten_when_the_shuttle_is_gone_over_1_second(referee):
+    feed(referee, [shuttle_at(1300, 250)], 0.0, 0.1)
+    feed(referee, [], 0.1, 1.2)
+    calls = feed(referee, [shuttle_at(300, 250)], 1.3, 1.5)
+
+    assert len(calls) == 1
+    assert referee.last_landing.contact == (300, 250)
+
+
+def test_slide_radius_is_5_m_by_default():
+    assert SLIDE_RADIUS_M == 5.0
+
+
+def test_confirmation_counts_sightings_up_to_5_m_away(referee):
+    referee.update([shuttle_at(1000, 250)], 0.0)
+    referee.update([shuttle_at(1400, 250)], 1 / FPS)  # slid 4 m
+    referee.update([shuttle_at(1400, 250)], 2 / FPS)
+
+    assert referee.contact == (1000, 250)
+
+
+def test_look_back_accepts_a_box_3_m_away_by_default(referee):
+    earlier = [[shuttle_at(700, 250, 0.2)]]
+
+    for i in range(3):
+        referee.update([shuttle_at(1000, 250)], i / FPS, lambda t: iter(earlier))
+
+    assert referee.contact == (700, 250)
+
+
+def test_slide_radius_can_be_set(homography):
+    referee = AutoReferee(homography, slide_radius_m=2.0)
+    earlier = [[shuttle_at(700, 250, 0.2)]]  # 3 m away: too far
+
+    for i in range(3):
+        referee.update([shuttle_at(1000, 250)], i / FPS, lambda t: iter(earlier))
+
+    assert referee.contact == (1000, 250)
+
+
+def test_call_line_shows_contact_and_stop(homography):
+    call = decide_rally(homography, (1290, 250), (1460, 250))
+
+    assert describe_call(call) == (
+        "Rally to Player A: IN on Player B's half "
+        "(contact: IN, 0.5 m inside; stopped: OUT, 1.2 m outside)."
+    )

@@ -82,7 +82,8 @@ def test_look_back_finds_an_earlier_contact_point(referee):
     assert asked == [1.0]  # once per landing
 
 
-def test_look_back_ignores_a_box_more_than_1_m_away(referee):
+def test_look_back_ignores_a_box_outside_a_1_m_slide_radius():
+    referee = AutoReferee(compute_homography(FLAT_CORNERS_PX), slide_radius_m=1.0)
     earlier = [[shuttle_at(850, 250, 0.3)]]  # 1.5 m from the first detection
 
     for i in range(3):

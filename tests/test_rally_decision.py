@@ -143,16 +143,16 @@ def test_distance_is_from_the_contact_point(homography):
 def test_describe_in_call(homography):
     call = decide_rally(homography, (1330, 250), (1330, 250))
 
-    assert describe_call(call) == "Rally to Player A: IN on Player B's half (0.1 m inside the line)."
+    assert describe_call(call) == "Rally to Player A: IN on Player B's half (contact: IN, 0.1 m inside; stopped: IN, 0.1 m inside)."
 
 
 def test_describe_out_call(homography):
     call = decide_rally(homography, (1370, 250), (1370, 250))
 
-    assert describe_call(call) == "Rally to Player B: OUT on Player B's half (0.3 m outside the line)."
+    assert describe_call(call) == "Rally to Player B: OUT on Player B's half (contact: OUT, 0.3 m outside; stopped: OUT, 0.3 m outside)."
 
 
 def test_describe_on_the_line(homography):
     call = decide_rally(homography, (1340, 250), (1340, 250))
 
-    assert describe_call(call) == "Rally to Player A: IN on Player B's half (0.0 m inside the line)."
+    assert describe_call(call) == "Rally to Player A: IN on Player B's half (contact: IN, 0.0 m inside; stopped: IN, 0.0 m inside)."
