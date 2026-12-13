@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Badminton Score</title>
+<style>
+  :root {
+    --a: #2F8CFF;
+    --b: #FF8A1F;
+    --panel: #0c0c0f;
+    --border: #2a2a30;
+    --muted: #8a8a94;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; color: #fff; font-family: -apple-system, Helvetica, sans-serif; }
+  body { display: flex; flex-direction: column; gap: 3vmin; padding: 4vmin; padding-top: max(4vmin, env(safe-area-inset-top)); }
+  .cards { flex: 1; display: flex; gap: 3vmin; }
+  .card {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: var(--panel); border: 0.6vmin solid var(--border); border-radius: 3vmin; position: relative;
+  }
+  .card.A { border-color: color-mix(in srgb, var(--a) 45%, var(--panel)); }
+  .card.B { border-color: color-mix(in srgb, var(--b) 45%, var(--panel)); }
+  .card.A.lit { border-color: var(--a); box-shadow: 0 0 4vmin color-mix(in srgb, var(--a) 50%, transparent); background: color-mix(in srgb, var(--a) 10%, var(--panel)); }
+  .card.B.lit { border-color: var(--b); box-shadow: 0 0 4vmin color-mix(in srgb, var(--b) 50%, transparent); background: color-mix(in srgb, var(--b) 10%, var(--panel)); }
+  .name { font-weight: 700; font-size: 6vmin; letter-spacing: 0.05em; }
+  .A .name { color: var(--a); }
+  .B .name { color: var(--b); }
+  .points { font-weight: 700; font-size: 32vmin; line-height: 1; font-variant-numeric: tabular-nums; }
+  .badge {
+    visibility: hidden; margin-top: 2vmin; padding: 1vmin 3vmin; border-radius: 99px;
+    font-weight: 700; font-size: 3.5vmin; color: #000;
+  }
+  .A .badge { background: var(--a); }
+  .B .badge { background: var(--b); }
+  .lit .badge { visibility: visible; }
+  .message {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 3vmin;
+    padding: 4vmin; text-align: center; font-weight: 700; font-size: 5.5vmin;
+  }
+  .message.A { color: var(--a); }
+  .message.B { color: var(--b); }
+  .status { text-align: center; color: var(--muted); font-size: 3.5vmin; min-height: 1.2em; }
+</style>
+</head>
+<body>
+  <div class="cards">
+    <div class="card A" id="card-A">
+      <div class="name">PLAYER A</div>
+      <div class="points" id="points-A">0</div>
+      <div class="badge" id="badge-A">SERVING</div>
+    </div>
+    <div class="card B" id="card-B">
+      <div class="name">PLAYER B</div>
+      <div class="points" id="points-B">0</div>
+      <div class="badge" id="badge-B">SERVING</div>
+    </div>
+  </div>
+  <div class="message" id="message">Waiting for the coin toss</div>
+  <div class="status" id="status">Connecting…</div>
+
+<script>
+  const NAMES = { A: "Player A", B: "Player B" };
+
+  function show(event) {
+    const lit = event.game_over ? event.winner : event.server;
+    for (const player of ["A", "B"]) {
+      document.getElementById("points-" + player).textContent = event.score[player];
+      document.getElementById("card-" + player).classList.toggle("lit", player === lit);
+      document.getElementById("badge-" + player).textContent = event.game_over ? "WINNER" : "SERVING";
+    }
+
+    const message = document.getElementById("message");
+    message.className = "message " + (lit || "");
+    if (event.waiting_for_toss) {
+      message.textContent = "Waiting for the coin toss";
+    } else if (event.game_over) {
+      const loser = event.winner === "A" ? "B" : "A";
+      message.textContent = `${NAMES[event.winner]} wins ${event.score[event.winner]} to ${event.score[loser]}`;
+    } else if (event.toss) {
+      message.textContent = event.toss;
+    } else {
+      message.textContent = `${NAMES[event.server]} serves from the ${event.serving_side} side`;
+    }
+  }
+
+  function connect() {
+    const status = document.getElementById("status");
+    const socket = new WebSocket(`ws://${location.host}/ws`);
+    socket.onopen = () => { status.textContent = ""; };
+    socket.onmessage = (message) => show(JSON.parse(message.data));
+    socket.onclose = () => {
+      status.textContent = "Connecting…";
+      setTimeout(connect, 1000);
+    };
+  }
+
+  connect();
+</script>
+</body>
+</html>

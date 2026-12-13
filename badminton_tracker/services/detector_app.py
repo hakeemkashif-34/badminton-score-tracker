@@ -1,31 +1,31 @@
-"""Score a real game: camera window plus scoreboard, in one loop.
+"""The detector service: camera, detection, calibration and landing rules.
 
-The game starts paused on a coin toss (F). Player A = heads, Player B =
-tails. N goes back to the coin toss.
+When a landing is decided it publishes a landing event, and the game
+service scores it. Score events tell it when to pause (before the coin
+toss) and when a point was given by key (cooldown).
 
-The camera window fills the left two thirds of the screen and the
-scoreboard the rest. V switches to a full-screen scoreboard, with the
-camera window hidden but detection, scoring and voice still running,
-and back again.
+The camera window fills the left two thirds of the screen; the game
+service's scoreboard has the rest. V hides the camera window while the
+scoreboard is full screen, with detection still running, and back again.
+Keys typed here are sent to the game service too, and the other way
+round, so keys work in either window.
 
-macOS only lets the main thread draw windows, for both Tkinter and
-OpenCV. So everything runs on the main thread: Tkinter's mainloop calls
-tick() over and over, and each tick reads one frame, runs the detector,
-updates the referee, shows the frame with cv2.imshow and checks keys
-with cv2.waitKey(1). The voice is the 'say' command in its own process,
-so speaking never holds up the video.
-
-Tkinter is started before any OpenCV window opens, so both share
+macOS only lets the main thread draw windows. So everything runs on the
+main thread: Tkinter's mainloop calls tick() over and over, and each
+tick reads waiting events, reads one frame, runs the detector, updates
+the referee, shows the frame with cv2.imshow and checks keys with
+cv2.waitKey(1). Tkinter stays hidden; it gives the screen size and the
+main loop, and is started before any OpenCV window opens, so both share
 Tkinter's Mac application object.
 """
 
-import random
 import shutil
 import sys
 import time
 from datetime import datetime
 
 import cv2
+import redis
 
 from badminton_tracker.camera.calibration_screen import CalibrationScreen
 from badminton_tracker.camera.camera_reader import CameraReader
@@ -64,20 +64,18 @@ from badminton_tracker.referee.auto_referee import (
     describe_timings,
     ignored_message,
 )
-from badminton_tracker.referee.coin_toss import TOSS_PROMPT, describe_toss, flip_coin
 from badminton_tracker.referee.file_names import call_picture_path, recording_paths
 from badminton_tracker.referee.frame_history import FrameHistory
-from badminton_tracker.referee.game_keys import GAME_CONTROLS, lines_to_draw
+from badminton_tracker.referee.game_keys import SHARED_KEYS, lines_to_draw
 from badminton_tracker.referee.person_filter import HANDS_MESSAGE, PersonSchedule, split_by_people
 from badminton_tracker.referee.playback import PlaybackClock, detection_rate
 from badminton_tracker.referee.rally import describe_call
 from badminton_tracker.referee.reconnect import RECONNECTING_MESSAGE, Reconnector, camera_lost
 from badminton_tracker.referee.screen_split import split_screen
 from badminton_tracker.referee.window_title import window_title
-from badminton_tracker.rules.singles_game import SinglesGame
-from badminton_tracker.scoreboard import theme
-from badminton_tracker.scoreboard.announcer import Announcer
-from badminton_tracker.scoreboard.scoreboard_window import ScoreboardWindow
+from badminton_tracker.services.bus import NO_REDIS_MESSAGE
+from badminton_tracker.services.events import KEYS, SCORE_KEY, key_event, landing_event
+from badminton_tracker.services.score_follower import ScoreFollower
 
 CALIBRATE_WINDOW = "Calibrate the court"
 # A Retina screen has 2 real pixels per point. The picture is made at the
@@ -91,6 +89,7 @@ COURT_LINE_SCREEN_PX = 2.5
 # Wait for macOS to finish leaving full screen before placing the windows.
 LEAVE_FULL_SCREEN_MS = 700
 TOSS_RESULT_SECONDS = 4
+SENDER = "detector"
 PAUSED_TICK_MS = 30
 # How often the terminal shows the detector's speed.
 RATE_PRINT_SECONDS = 5
@@ -193,15 +192,18 @@ def calibrate(source, calibration_path):
         cv2.destroyWindow(CALIBRATE_WINDOW)
 
 
-class GameApp:
-    def __init__(self, root, source, detector, homography, video_path=None, calibration_path=None,
+class DetectorApp:
+    def __init__(self, root, source, detector, homography, bus, video_path=None, calibration_path=None,
                  max_out_m=MAX_OUTSIDE_COURT_M, slide_radius_m=SLIDE_RADIUS_M,
                  person_detector=None):
+        """bus is a RedisBus subscribed to the score and key channels."""
         self.root = root
+        self.bus = bus
         self.window = window_title(video_path)  # the camera window's name and title
         self.source = source
         self.detector = detector
         self.referee = AutoReferee(homography, max_out_m, slide_radius_m)
+        self.follower = ScoreFollower(self.referee)  # paused until the coin toss
         self.ignored_throttle = Throttle()  # "Ignored: ..." at most once a second
         self.never_in_air_throttle = Throttle()
         # People, found every few checks: shuttles in their hands are ignored.
@@ -229,28 +231,22 @@ class GameApp:
             self.camera_size = source.frame_size
             self.reopen_camera = camera_reopener(source.camera_number)
         self.running = True
-        self.rng = random.Random()
+        self.stop_requested = False  # set by Ctrl+C or the launcher, checked each tick
         self.frame = source.first_frame
         self.toss_result = None  # (text, time shown) after a flip
 
         self.full_screen = False
         self.camera_shown = False
-        self.camera_place, scoreboard_place = self.split_places()
+        self.camera_place, _ = self.split_places()
         self.window_size = (self.camera_place.width, self.camera_place.height)
-
-        self.scoreboard = ScoreboardWindow(root, Announcer(), fullscreen=False, place=scoreboard_place)
-        self.scoreboard.waiting_message = [
-            ("Press ", theme.TEXT), ("F", theme.KEY_HIGHLIGHT), (" to flip a coin", theme.TEXT),
-        ]
-        # V and L only exist here, so add them to the H controls panel, before Esc.
-        self.scoreboard.controls[-1:-1] = GAME_CONTROLS
-        # Replace the scoreboard's own key handler, so keys typed in either window do the same.
-        root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
-        root.protocol("WM_DELETE_WINDOW", self.quit)
+        # A game may already be going, if the game service started first.
+        latest = bus.load(SCORE_KEY)
+        if latest is not None:
+            self.follow_score(latest)
         self.open_camera_window()
 
     def split_places(self):
-        """Camera on the left two thirds, scoreboard on the rest, full height.
+        """Camera on the left two thirds, the game service's scoreboard on the rest, full height.
 
         The height is the usable screen height, so the windows sit
         between the menu bar and the Dock."""
@@ -267,8 +263,6 @@ class GameApp:
         self.camera_shown = True
 
     def run(self):
-        print(TOSS_PROMPT)
-        self.root.deiconify()
         self.root.after(1, self.tick)
         try:
             self.root.mainloop()
@@ -281,73 +275,61 @@ class GameApp:
             cv2.destroyAllWindows()
 
     def quit(self):
+        """Esc or closing the camera window: the game service stops too."""
         if self.running:
             self.running = False
+            try:
+                self.bus.publish(KEYS, key_event("escape", SENDER))
+            except redis.ConnectionError:
+                pass  # Redis is already gone
             self.root.destroy()
 
     @property
     def waiting_for_toss(self):
-        return self.scoreboard.game is None
+        return self.follower.waiting_for_toss
 
-    def handle_key(self, key):
+    def handle_key(self, key, from_other=False):
+        """Esc, V and L are handled here. The other keys are the game service's."""
+        if key in SHARED_KEYS and not from_other:
+            self.bus.publish(KEYS, key_event(key, SENDER))
         if key == "escape":
             self.quit()
-        elif key == "f" and self.waiting_for_toss:
-            self.flip_coin()
-        elif key == "n":
-            self.new_game()
         elif key == "v":
             self.toggle_full_screen()
         elif key == "l":
             self.court_lines_shown = not self.court_lines_shown
-        elif key in ("a", "b") and not self.waiting_for_toss:
-            points_before = len(self.scoreboard.game.history)
-            self.scoreboard.handle_key(key)
-            if len(self.scoreboard.game.history) > points_before:
-                self.referee.start_cooldown(self.frame_time())  # a point by key
-        elif key == "h" or (key == "u" and not self.waiting_for_toss):
-            self.scoreboard.handle_key(key)
 
-    def flip_coin(self):
-        toss = flip_coin(self.rng)
-        text = describe_toss(toss)
-        print(text)
-        self.toss_result = (text, time.monotonic())
-        self.referee.reset_countdown()  # the video was paused
-        self.scoreboard.game = SinglesGame(first_server=toss.server)
-        self.scoreboard.out_of_bounds = False
-        self.scoreboard.toss_message = text
-        self.scoreboard.redraw()
-        self.scoreboard.announcer.speak(text)
+    def read_events(self):
+        """Score events and keys from the game service."""
+        for _channel, event in self.bus.messages():
+            if event["type"] == "score":
+                self.follow_score(event)
+            elif event["type"] == "key" and event["sender"] != SENDER:
+                self.handle_key(event["key"], from_other=True)
+            if not self.running:
+                return
 
-    def new_game(self):
-        """Back to the coin toss, with the video paused."""
-        self.scoreboard.game = None
-        self.scoreboard.out_of_bounds = False
-        self.scoreboard.toss_message = None
-        self.toss_result = None
-        self.scoreboard.redraw()
-        print(TOSS_PROMPT)
+    def follow_score(self, event):
+        toss = self.follower.on_score(event, self.frame_time())
+        if toss is not None:
+            self.toss_result = (toss, time.monotonic())
+        elif self.waiting_for_toss:
+            self.toss_result = None
 
     def toggle_full_screen(self):
-        """V: full-screen scoreboard with the camera window hidden, or back to the split."""
+        """V: camera window hidden while the scoreboard is full screen, or back to the split."""
         self.full_screen = not self.full_screen
         if self.full_screen:
             self.camera_shown = False
             cv2.destroyWindow(self.window)
             cv2.waitKey(1)  # let OpenCV close it
-            self.root.attributes("-fullscreen", True)
-            self.root.focus_force()
         else:
-            self.root.attributes("-fullscreen", False)
             self.root.after(LEAVE_FULL_SCREEN_MS, self.restore_split)
 
     def restore_split(self):
         if self.full_screen or self.camera_shown or not self.running:
             return
-        self.camera_place, scoreboard_place = self.split_places()
-        x, y, width, height = scoreboard_place
-        self.root.geometry(f"{width}x{height}+{x}+{y}")
+        self.camera_place, _ = self.split_places()
         self.open_camera_window()
 
     def frame_time(self):
@@ -358,6 +340,17 @@ class GameApp:
         return time.monotonic()
 
     def tick(self):
+        if not self.running:
+            return
+        if self.stop_requested:
+            self.quit()
+            return
+        try:
+            self.read_events()
+        except redis.ConnectionError:
+            print(NO_REDIS_MESSAGE)
+            self.quit()
+            return
         if not self.running:
             return
         if self.waiting_for_toss:
@@ -388,7 +381,7 @@ class GameApp:
                 self.lose_camera()
 
         if self.camera_shown:
-            # Hidden in full-screen mode; keys then come from the scoreboard.
+            # Hidden in full-screen mode; keys then come from the scoreboard, as key events.
             self.show(self.frame, self.detections)
             key = cv2.waitKey(1) & 0xFF
             if cv2.getWindowProperty(self.window, cv2.WND_PROP_VISIBLE) < 1:
@@ -551,10 +544,7 @@ class GameApp:
         landing = self.referee.last_landing
         print("  " + describe_timings(landing.time - landing.stopped_at, self.look_back_seconds,
                                       self.clock_now() - landing.stopped_at))
-        if self.scoreboard.game.is_game_over:
-            print("  Not counted: the game is over. Press N for a new game.")
-        else:
-            self.scoreboard.record_point(call.winner, out_of_bounds=not call.is_in)
+        self.bus.add_landing(landing_event(call, landing.time))
 
     def current_window_size(self):
         """The camera window's picture area in points, after any dragging."""

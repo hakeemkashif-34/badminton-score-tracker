@@ -1,1 +1,1 @@
-"""Services that connect the camera, detector and rules engine. Planned for a later milestone."""
+"""The services: detector, game service and the messages between them, through Redis."""

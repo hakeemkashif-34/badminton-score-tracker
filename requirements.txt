@@ -2,4 +2,5 @@ pytest>=8.0
 numpy>=1.26
 opencv-python>=4.9
 ultralytics>=8.4
+redis>=5.0
 pyobjc-framework-AVFoundation>=10.0; sys_platform == "darwin"
