@@ -1,0 +1,57 @@
+#!/bin/bash
+# Runs once, as root, when the GPU machine starts. Terraform fills in the
+# values in dollar-brace form from gpu.tf.
+#
+# Safety first, before anything else: power off in ${max_minutes} minutes,
+# whatever happens below. Powering off deletes the machine.
+shutdown -h +${max_minutes}
+
+BUCKET="${bucket}"
+WORK=/opt/training
+DATASET=$WORK/dataset
+LOG=$WORK/train.log
+mkdir -p "$WORK"
+cd "$WORK"
+export HOME=/root
+export YOLO_CONFIG_DIR=$WORK/yolo-settings
+
+# However this script ends: mark a failure if there is no model, save the
+# log to S3, and power off now.
+finish() {
+  status=$?
+  if [ ! -f "$WORK/uploaded" ]; then
+    echo "Training failed (exit code $status)."
+    echo "exit code $status" | aws s3 cp - "s3://$BUCKET/training/${run_id}/FAILED"
+  fi
+  aws s3 cp "$LOG" "s3://$BUCKET/training/${run_id}/train.log"
+  shutdown -h now
+}
+trap finish EXIT
+
+set -eo pipefail
+exec > >(tee -a "$LOG") 2>&1
+echo "Training run ${run_id}: ${epochs} epochs, image size ${imgsz}, batch ${batch}"
+
+aws s3 cp "s3://$BUCKET/training/${run_id}/dataset.zip" dataset.zip
+# The Deep Learning AMI has PyTorch with CUDA in this Python environment.
+source /opt/pytorch/bin/activate
+python -m zipfile -e dataset.zip "$DATASET"
+pip install --quiet "ultralytics>=8.4"
+nvidia-smi
+
+# The same settings as run_train.py, on the GPU. Training stops ${train_minutes}
+# minutes in at the latest, so there is time to save the best model so far.
+timeout ${train_minutes}m yolo detect train \
+  data="$DATASET/data.yaml" model=yolo26n.pt \
+  epochs=${epochs} imgsz=${imgsz} batch=${batch} device=0 \
+  workers=4 cache=False patience=30 scale=0.25 fliplr=0.5 flipud=0.5 \
+  project="$WORK/runs" name=shuttle exist_ok=True plots=False \
+  || echo "Training stopped early (exit code $?). Saving the best model so far."
+
+BEST="$WORK/runs/shuttle/weights/best.pt"
+test -f "$BEST"
+# The log first, then the model: run_cloud_train.py stops waiting when the model is there.
+aws s3 cp "$LOG" "s3://$BUCKET/training/${run_id}/train.log"
+aws s3 cp "$BEST" "s3://$BUCKET/models/${run_id}/shuttle.pt"
+touch "$WORK/uploaded"
+echo "Saved s3://$BUCKET/models/${run_id}/shuttle.pt"

@@ -34,3 +34,11 @@ dataset/
 models/
 runs/
 *.pt
+
+# Terraform: the state file stays on this Mac, never in git
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+crash.log
