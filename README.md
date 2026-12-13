@@ -1,5 +1,7 @@
 # 🏸 Badminton Score Tracker
 
+[![CI](https://github.com/hakeemkashif-34/badminton-score-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/hakeemkashif-34/badminton-score-tracker/actions/workflows/ci.yml)
+
 An iPhone watches a singles game, the laptop decides who won each rally, then tracks the score and who serves from which side.
 
 ## 🔢 Milestone 1: Scoreboard
@@ -63,3 +65,62 @@ python run_game.py
 5. Press Esc in either window to shut everything down, including the Docker containers.
 
 To replay a recording, add `--video recordings/<name>.mp4`. A replay starts by itself with Player A serving, and everything shuts down when the video ends.
+
+## ☁️ Milestone 7: Cloud, CI and Dashboard
+
+The project now tests itself on GitHub, keeps recordings and models in AWS, can train on a cloud GPU, and shows a live dashboard during a game. Scoring is the same as Milestone 6.
+
+### CI/CD with GitHub Actions
+
+1. On every push and pull request: all Python tests (with Redis) and all Go tests.
+2. On every merge to main: the Go scoreboard Docker image is built and pushed to `ghcr.io/hakeemkashif-34/badminton-scoreboard`.
+
+### AWS with Terraform
+
+Everything is in `terraform/`, in region us-east-2. The state file stays on my Mac and is ignored by git. Terraform uses my login from `aws configure`, so no keys are in the repo.
+
+1. S3 bucket: recordings, call pictures, training data and models. Private, with encryption on.
+2. Budget alert: an email if spending goes over $10 USD in a month.
+3. GPU training machine (g4dn.xlarge): off by default, only created during a training run.
+
+Set it up once:
+
+```bash
+terraform -chdir=terraform init
+```
+
+```bash
+terraform -chdir=terraform apply
+```
+
+### Upload a game to S3
+
+```bash
+python run_upload.py recordings/2026-12-13_18-05-09.mp4
+```
+
+Or add `--upload` to `python run_game.py`, and a live game uploads its recording, calibration file and call pictures by itself when it ends with Esc. It's off by default, and a replay is never uploaded.
+
+### Train on a cloud GPU
+
+This needs a paid AWS plan with GPU access. One command uploads `dataset/` to S3, turns on the GPU machine, trains there, saves the new `shuttle.pt` to S3 and turns the machine off:
+
+```bash
+python run_cloud_train.py
+```
+
+The machine powers itself off when training ends, and after 2 hours no matter what. Powering off deletes it. Then download the new model:
+
+```bash
+python run_download_model.py
+```
+
+It's saved as `models/shuttle-<run>.pt`. `models/shuttle.pt` is never replaced automatically.
+
+### Monitoring dashboard
+
+`python run_game.py` also starts Prometheus and Grafana in Docker and prints `Dashboard: open http://localhost:3000 on this Mac`. The dashboard opens with no login and no setup, and it's saved as code in `monitoring/`.
+
+1. Detector: frames per second, shuttles found, shuttles ignored (in hands, too far outside).
+2. Game service: calls made, IN vs OUT, time from stop to call.
+3. Scoreboard server: phones connected.
