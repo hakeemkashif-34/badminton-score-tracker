@@ -89,3 +89,14 @@ def test_restore_during_play_does_not_reset_the_countdown():
     follower.on_score(score_event(game_with_points(4), "restore"), 2.0)
 
     assert referee.resets == 1
+
+
+def test_replay_starts_play_without_a_toss():
+    referee = FakeReferee()
+    follower = ScoreFollower(referee)
+
+    text = follower.on_score(score_event(game_with_points(), "replay", "Replay. Player A serves first."), 0.0)
+
+    assert follower.waiting_for_toss is False
+    assert referee.resets == 1
+    assert text == "Replay. Player A serves first."

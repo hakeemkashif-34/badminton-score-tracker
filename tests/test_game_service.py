@@ -355,3 +355,82 @@ def test_landing_before_the_toss_is_not_scored_after_a_restart():
 
     assert restarted.read_landings() == 0
     assert restarted.game.score_for(Player.A) == 0
+
+
+# ----- Replays: no coin toss, Player A serves first -----
+
+def replay_service(bus=None):
+    bus = bus or FakeBus()
+    view = FakeView()
+    service = GameService(bus, view, random.Random(0), replay=True)  # Random(0) would flip Tails
+    service.start()
+    return service, bus, view
+
+
+def test_replay_starts_without_f_and_player_a_serves_first():
+    service, bus, view = replay_service()
+
+    assert service.game is not None
+    assert service.game.server == Player.A
+    event = bus.scores()[-1]
+    assert event["cause"] == "replay"
+    assert event["waiting_for_toss"] is False
+    assert event["server"] == "A"
+    assert view.spoken == ["Replay. Player A serves first."]
+
+
+def test_replay_scores_landings_straight_away():
+    service, bus, view = replay_service()
+
+    service.on_landing(landing("B"))
+
+    assert service.game.score_for(Player.A) == 1
+
+
+def test_f_does_nothing_in_a_replay():
+    service, bus, view = replay_service()
+    service.on_landing(landing("A"))
+    events_before = len(bus.scores())
+
+    service.handle_key("f")
+
+    assert service.game.score_for(Player.B) == 1
+    assert len(bus.scores()) == events_before
+
+
+def test_n_in_a_replay_starts_again_with_player_a_serving():
+    service, bus, view = replay_service()
+    service.on_landing(landing("A"))
+
+    service.handle_key("n")
+
+    assert service.game.scores == {Player.A: 0, Player.B: 0}
+    assert service.game.server == Player.A
+    assert bus.scores()[-1]["waiting_for_toss"] is False
+
+
+def test_every_replay_starts_the_same():
+    first = replay_service()[0]
+    second = GameService(FakeBus(), FakeView(), random.Random(99), replay=True)
+    second.start()
+
+    assert first.game.server == second.game.server == Player.A
+
+
+def test_restarted_replay_picks_up_the_score_instead_of_starting_again():
+    service, bus, view = replay_service()
+    service.on_landing(landing("B"))
+    service.on_landing(landing("B"))
+
+    restarted = GameService(FakeBus(bus.saved), FakeView(), random.Random(0), replay=True)
+    restarted.start()
+
+    assert restarted.game.score_for(Player.A) == 2
+    assert restarted.bus.scores()[-1]["cause"] == "restore"
+
+
+def test_live_game_still_waits_for_the_coin_toss():
+    service = GameService(FakeBus(), FakeView(), random.Random(1))
+    service.start()
+
+    assert service.game is None

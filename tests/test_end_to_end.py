@@ -189,6 +189,21 @@ def test_landing_while_the_game_service_is_stopped_is_scored_after_the_restart(r
     assert restarted.game.scores == {Player.A: 1, Player.B: 1}
 
 
+
+def test_replay_scores_landings_without_a_coin_toss(redis_client):
+    listener = RedisBus([SCORES], REDIS_URL)
+    service = GameService(RedisBus([KEYS], REDIS_URL), FakeView(), random.Random(TAILS_SEED), replay=True)
+    service.start()  # no F
+    detector = FakeDetector(RedisBus([], REDIS_URL))
+
+    detector.rally(IN_ON_B)
+    Pump(service).until(1)
+
+    first = received(listener, 1)[0]
+    assert first["cause"] == "replay"
+    assert first["server"] == "A"
+    assert service.game.scores == {Player.A: 1, Player.B: 0}
+
 def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
