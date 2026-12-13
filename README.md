@@ -42,4 +42,4 @@ The detector, calibration, rules engine and voice now score a live game by thems
 
 ## Next
 
-Milestone 5 connects everything so it scores a real game on its own.
+Milestone 6 splits it into separate services (Go, Redis, WebSockets), so the score can also show on a phone.
