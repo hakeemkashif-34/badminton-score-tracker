@@ -42,6 +42,7 @@ from badminton_tracker.camera.display import (
     Fit,
     GREEN,
     RED,
+    WHITE,
     YELLOW,
     fit_for_window,
     fit_to_window,
@@ -56,6 +57,7 @@ from badminton_tracker.court.calibration import save_calibration
 from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel
 from badminton_tracker.referee.auto_referee import (
     MAX_OUTSIDE_COURT_M,
+    SLIDE_RADIUS_M,
     AutoReferee,
     Throttle,
     describe_timings,
@@ -191,12 +193,12 @@ def calibrate(source, calibration_path):
 
 class GameApp:
     def __init__(self, root, source, detector, homography, video_path=None, calibration_path=None,
-                 max_out_m=MAX_OUTSIDE_COURT_M):
+                 max_out_m=MAX_OUTSIDE_COURT_M, slide_radius_m=SLIDE_RADIUS_M):
         self.root = root
         self.window = window_title(video_path)  # the camera window's name and title
         self.source = source
         self.detector = detector
-        self.referee = AutoReferee(homography, max_out_m)
+        self.referee = AutoReferee(homography, max_out_m, slide_radius_m)
         self.ignored_throttle = Throttle()  # "Ignored: ..." at most once a second
         self.look_back_seconds = 0.0
         self.court_lines_px = court_lines_in_pixels(homography)
@@ -498,13 +500,16 @@ class GameApp:
         self.frames_recorded += count
 
     def save_call_picture(self, call):
-        """The frame with the box, contact dot, court lines and the call written on it."""
+        """The frame with the box, the red contact dot, a white dot where it
+        stopped, court lines and the call written on it."""
         path = call_picture_path(datetime.now())
         path.parent.mkdir(parents=True, exist_ok=True)
         image = self.frame.copy()
         height, width = image.shape[:2]
         fit = Fit((width, height), 1.0, (0, 0), width / CALL_PICTURE_POINTS_WIDE)
         self.draw_overlay(image, fit, self.detections)
+        stopped = self.referee.last_landing.spot
+        cv2.circle(image, fit.to_canvas(stopped), screen_px(4, fit), WHITE, cv2.FILLED, cv2.LINE_AA)
         ui = fit.ui_scale
         text = describe_call(call)
         size = TEXT_SIZE

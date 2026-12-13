@@ -23,8 +23,11 @@ STILL_TOLERANCE_BOX_FRACTION = 0.5
 # it can land again, so a shuttle left on the floor only scores once.
 REARM_SECONDS = 1.0
 # The detector misses the odd frame. A gap shorter than this doesn't
-# restart the count or lose the contact point.
+# restart the count.
 MAX_MISSING_SECONDS = 0.5
+# A fast sliding shuttle can be missed for longer. The contact point is
+# only forgotten once the shuttle has been gone for more than this.
+CONTACT_MISSING_SECONDS = 1.0
 
 
 class Landing(NamedTuple):
@@ -76,11 +79,15 @@ class StillShuttleTracker:
             self._wait_for_shuttle_to_leave(spot, time, tolerance)
             return None
 
-        if spot is None:
-            if self.anchor is not None and time - self.last_seen_time > self.max_missing_seconds:
+        if self.last_seen_time is not None:
+            missing = time - self.last_seen_time
+            if missing > self.max_missing_seconds + 1e-9:
                 self.anchor = None
-                self.contact = None
                 self.seconds_left = None
+            if missing > CONTACT_MISSING_SECONDS + 1e-9:
+                self.contact = None
+
+        if spot is None:
             return None
 
         if self.contact is None:

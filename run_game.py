@@ -1,6 +1,6 @@
 """Score a singles game by itself:
 
-    python run_game.py [--camera N | --video PATH] [--imgsz 960] [--conf 0.25] [--max-out 4] [--recalibrate]
+    python run_game.py [--camera N | --video PATH] [--imgsz 960] [--conf 0.25] [--max-out 4] [--slide-radius 5] [--recalibrate]
 
 Uses the saved court calibration, or asks you to click the 4 corners if
 there isn't one. Prints one line per rally, then updates the scoreboard
@@ -14,7 +14,7 @@ import tkinter as tk
 from badminton_tracker.court.calibration import load_calibration
 from badminton_tracker.court.geometry import compute_homography
 from badminton_tracker.detector.detector import MIN_CONFIDENCE, MODEL_PATH, ShuttleDetector
-from badminton_tracker.referee.auto_referee import MAX_OUTSIDE_COURT_M
+from badminton_tracker.referee.auto_referee import MAX_OUTSIDE_COURT_M, SLIDE_RADIUS_M
 from badminton_tracker.referee.file_names import calibration_file_for
 from badminton_tracker.referee.game_app import GameApp, calibrate, open_source
 
@@ -33,6 +33,9 @@ def main():
     parser.add_argument("--max-out", type=float, default=MAX_OUTSIDE_COURT_M,
                         help="ignore boxes more than this many court metres outside the court "
                              f"(default {MAX_OUTSIDE_COURT_M:g})")
+    parser.add_argument("--slide-radius", type=float, default=SLIDE_RADIUS_M,
+                        help="how far, in court metres, a shuttle can slide from where it "
+                             f"first touched and still be the same landing (default {SLIDE_RADIUS_M:g})")
     parser.add_argument("--recalibrate", action="store_true", help="click the court corners again")
     args = parser.parse_args()
 
@@ -61,7 +64,8 @@ def main():
     print(f"Video: {source.name}. Model on {detector.device} at --imgsz {args.imgsz}.")
     print(f"Detector confidence threshold: {args.conf}")
     GameApp(root, source, detector, homography, video_path=args.video,
-            calibration_path=calibration_path, max_out_m=args.max_out).run()
+            calibration_path=calibration_path, max_out_m=args.max_out,
+            slide_radius_m=args.slide_radius).run()
 
 
 if __name__ == "__main__":

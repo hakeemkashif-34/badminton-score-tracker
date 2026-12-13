@@ -6,9 +6,12 @@
    limit is generous.
 2. When a shuttle is first seen on the floor, the frames just before it
    are checked (with a lower confidence threshold) for an earlier sighting
-   within 1 m. The earliest one becomes the contact point.
-3. The contact point is only kept if the shuttle is seen near it in at
-   least 2 of the next 5 frames checked. Otherwise it is forgotten, but
+   within the slide radius (5 m, or the radius given). The earliest one
+   becomes the contact point.
+3. The contact point is only kept if the shuttle is seen within the slide
+   radius of it in at least 2 of the next 5 frames checked. Once kept, it
+   stays until the landing is called, however far the shuttle slides,
+   unless the shuttle is gone for more than 1 second. Otherwise it is forgotten, but
    the 1 second still keeps counting from when the shuttle stopped. The
    call waits until a contact point is confirmed.
 
@@ -24,8 +27,8 @@ from badminton_tracker.referee.still_tracker import StillShuttleTracker, floor_p
 
 COOLDOWN_SECONDS = 3.0
 MAX_OUTSIDE_COURT_M = 4.0
-LOOK_BACK_DISTANCE_M = 1.0
-CONFIRM_DISTANCE_M = 1.0
+# A small taped court stretches court metres, so the radius is generous.
+SLIDE_RADIUS_M = 5.0
 CONFIRM_CHECKS = 5
 CONFIRM_HITS = 2
 
@@ -61,9 +64,10 @@ class Throttle:
 
 
 class AutoReferee:
-    def __init__(self, homography, max_out_m=MAX_OUTSIDE_COURT_M):
+    def __init__(self, homography, max_out_m=MAX_OUTSIDE_COURT_M, slide_radius_m=SLIDE_RADIUS_M):
         self.homography = homography
         self.max_out_m = max_out_m
+        self.slide_radius_m = slide_radius_m
         self.last_landing = None  # the Landing behind the last call
         self.tracker = StillShuttleTracker()
         self.cooldown_until = None
@@ -130,9 +134,10 @@ class AutoReferee:
             self.tracker.reset_countdown()
             return None
 
+        forgot = False
         if self.pending is not None:
             self.checks += 1
-            if any(self.metres_apart(floor_point(d), self.pending) <= CONFIRM_DISTANCE_M
+            if any(self.metres_apart(floor_point(d), self.pending) <= self.slide_radius_m
                    for d in detections):
                 self.hits += 1
             if self.hits >= CONFIRM_HITS:
@@ -142,12 +147,14 @@ class AutoReferee:
                 # next detection starts a new contact point.
                 self.pending = None
                 self.tracker.contact = None
-                detections = []
+                forgot = True
 
         had_contact = self.tracker.contact is not None
         # Only call with a contact point that is already confirmed.
         landing = self.tracker.update(detections, time,
                                       can_land=had_contact and self.pending is None)
+        if forgot:
+            self.tracker.contact = None  # this frame's sighting doesn't start a new one
         if self.tracker.contact is None:
             self.pending = None  # the tracker lost it
 
@@ -165,12 +172,12 @@ class AutoReferee:
         return decide_rally(self.homography, landing.contact, landing.spot)
 
     def look_back(self, first, earlier):
-        """The earliest floor spot within 1 m of the first one, going back
+        """The earliest floor spot within the slide radius of the first one, going back
         frame by frame until a frame doesn't have one."""
         contact = first
         for detections in earlier:
             near = [d for d in detections
-                    if self.metres_apart(floor_point(d), first) <= LOOK_BACK_DISTANCE_M]
+                    if self.metres_apart(floor_point(d), first) <= self.slide_radius_m]
             if not near:
                 break
             contact = floor_point(max(near, key=lambda d: d.confidence))

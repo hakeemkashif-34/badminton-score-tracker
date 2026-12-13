@@ -20,6 +20,8 @@ class RallyCall(NamedTuple):
     half: Player  # whose half it touched, or was nearest to if OUT
     is_in: bool
     distance_m: float  # from the contact point to the nearest boundary line
+    stop_is_in: bool  # where it stopped, for the printed line only
+    stop_distance_m: float
 
 
 def decide_rally(homography, contact_pixel, stop_pixel):
@@ -27,14 +29,23 @@ def decide_rally(homography, contact_pixel, stop_pixel):
     half = contact.half
     if abs(contact.x_m - NET_X_M) <= ON_LINE_TOLERANCE_M:
         half = half_for(locate(homography, stop_pixel).x_m)
+    stop = locate(homography, stop_pixel)
     winner = other_player(half) if contact.is_in else half
-    return RallyCall(winner, half, contact.is_in, contact.distance_to_line_m)
+    return RallyCall(winner, half, contact.is_in, contact.distance_to_line_m,
+                     stop.is_in, stop.distance_to_line_m)
+
+
+def _where(is_in, distance_m):
+    return f"IN, {distance_m:.1f} m inside" if is_in else f"OUT, {distance_m:.1f} m outside"
 
 
 def describe_call(call):
-    """For example: "Rally to Player A: IN on Player B's half (0.1 m inside the line)." """
-    status, side = ("IN", "inside") if call.is_in else ("OUT", "outside")
+    """For example: "Rally to Player A: IN on Player B's half
+    (contact: IN, 0.5 m inside; stopped: OUT, 1.2 m outside)." The call is
+    made from the contact point."""
+    status = "IN" if call.is_in else "OUT"
     return (
         f"Rally to {call.winner.value}: {status} on {call.half.value}'s half "
-        f"({call.distance_m:.1f} m {side} the line)."
+        f"(contact: {_where(call.is_in, call.distance_m)}; "
+        f"stopped: {_where(call.stop_is_in, call.stop_distance_m)})."
     )
