@@ -115,7 +115,7 @@ def test_look_back_ignores_a_box_that_is_still_falling(homography):
 def test_bottom_edge_touching_the_far_line_is_in(homography):
     box = shuttle_at(700, 0)  # bottom edge right on the far sideline
 
-    call = decide_rally(homography, (700, 0), (700, 0), box)
+    call = decide_rally(homography, (700, 0), (700, 0), box, box)
 
     assert call.is_in is True
 
@@ -123,7 +123,7 @@ def test_bottom_edge_touching_the_far_line_is_in(homography):
 def test_box_fully_beyond_the_far_line_is_out(homography):
     box = shuttle_at(700, -5)  # whole bottom edge 5 cm beyond it
 
-    call = decide_rally(homography, (700, -5), (700, -5), box)
+    call = decide_rally(homography, (700, -5), (700, -5), box, box)
 
     assert call.is_in is False
     assert call.distance_m == pytest.approx(0.05)
@@ -132,7 +132,7 @@ def test_box_fully_beyond_the_far_line_is_out(homography):
 def test_bottom_edge_partly_over_the_back_line_is_in(homography):
     box = shuttle_at(1343, 250)  # centre 3 cm out, left end 2 cm in
 
-    call = decide_rally(homography, (1343, 250), (1343, 250), box)
+    call = decide_rally(homography, (1343, 250), (1343, 250), box, box)
 
     assert call.is_in is True
 
@@ -140,7 +140,7 @@ def test_bottom_edge_partly_over_the_back_line_is_in(homography):
 def test_bottom_edge_fully_past_the_back_line_is_out(homography):
     box = shuttle_at(1350, 250)  # left end 5 cm out
 
-    call = decide_rally(homography, (1350, 250), (1350, 250), box)
+    call = decide_rally(homography, (1350, 250), (1350, 250), box, box)
 
     assert call.is_in is False
     assert call.distance_m == pytest.approx(0.05)

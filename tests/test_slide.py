@@ -53,7 +53,7 @@ def test_lands_in_and_slides_3_m_out_is_called_in(referee):
     assert call.winner.name == "A"
     assert call.distance_m == pytest.approx(0.4)
     assert call.stop_is_in is False
-    assert call.stop_distance_m == pytest.approx(3.0)
+    assert call.stop_distance_m == pytest.approx(2.95)  # nearest edge of the box
 
 
 def test_contact_is_kept_when_the_slide_is_missed_for_under_1_second(referee):
@@ -114,5 +114,5 @@ def test_call_line_shows_contact_and_stop(homography):
 
     assert describe_call(call) == (
         "Rally to Player A: IN on Player B's half "
-        "(contact: IN, 0.5 m inside; stopped: OUT, 1.2 m outside)."
+        "(contact: IN, 0.5 m inside; stopped: OUT, 1.2 m outside; used: contact, slide)."
     )
