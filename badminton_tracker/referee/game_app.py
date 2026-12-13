@@ -499,7 +499,7 @@ class GameApp:
 
     def save_call_picture(self, call):
         """The frame with the box, the red contact dot, a white dot where it
-        stopped, court lines and the call written on it."""
+        stopped, court lines and the call written along the bottom."""
         path = call_picture_path(datetime.now())
         path.parent.mkdir(parents=True, exist_ok=True)
         image = self.frame.copy()
@@ -511,11 +511,15 @@ class GameApp:
         ui = fit.ui_scale
         text = describe_call(call)
         size = TEXT_SIZE
-        text_w = cv2.getTextSize(text, FONT, size * ui, round(TEXT_THICKNESS * ui))[0][0]
+        thickness = max(1, round(TEXT_THICKNESS * ui))
+        text_w = cv2.getTextSize(text, FONT, size * ui, thickness)[0][0]
         room = width - round(40 * ui)
         if text_w > room:
             size *= room / text_w
-        label(image, text, (round(10 * ui), round(10 * ui)), size=size,
+        # Along the bottom, so it never hides a shuttle near the far line.
+        (_, text_h), baseline = cv2.getTextSize(text, FONT, size * ui, thickness)
+        banner_h = text_h + baseline + 2 * round(6 * ui)
+        label(image, text, (round(10 * ui), height - banner_h - round(10 * ui)), size=size,
               colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
         cv2.imwrite(str(path), image)
         return path

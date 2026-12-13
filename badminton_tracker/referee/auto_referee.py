@@ -164,7 +164,8 @@ class AutoReferee:
             return None
         self.last_landing = landing
         self.start_cooldown(time)
-        return decide_rally(self.homography, landing.contact, landing.spot, landing.contact_box)
+        return decide_rally(self.homography, landing.contact, landing.spot,
+                            landing.contact_box, landing.spot_box)
 
     def look_back(self, first, earlier):
         """The box of the earliest touchdown before the first one, within the

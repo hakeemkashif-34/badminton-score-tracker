@@ -40,6 +40,7 @@ class Landing(NamedTuple):
     time: float
     stopped_at: float  # when it stopped moving: the 1 second still counts from here
     contact_box: object = None  # the shuttle's box at the contact point
+    spot_box: object = None  # the shuttle's box where it came to rest
 
 
 def floor_point(detection):
@@ -73,6 +74,7 @@ class StillShuttleTracker:
         self.contact_box = None  # the box at touchdown, kept until the next rally starts
         self.last_seen = None  # the last sighting, for the touchdown test
         self.anchor = None  # where the shuttle stopped
+        self.anchor_box = None
         self.anchor_time = None
         self.last_seen_time = None
         self.landed_spot = None  # set after a landing until the shuttle leaves
@@ -114,13 +116,15 @@ class StillShuttleTracker:
             self.contact_box = best
         if self.anchor is None or _distance(spot, self.anchor) > tolerance:
             self.anchor = spot
+            self.anchor_box = best
             self.anchor_time = time
         self.last_seen = best
         self.last_seen_time = time
 
         still_for = time - self.anchor_time
         if still_for >= self.still_seconds - 1e-9 and can_land and self.contact_box is not None:
-            landing = Landing(self.contact, self.anchor, time, self.anchor_time, self.contact_box)
+            landing = Landing(self.contact, self.anchor, time, self.anchor_time,
+                              self.contact_box, self.anchor_box)
             self.landed_spot = self.anchor
             self.away_since = None
             self.anchor = None
