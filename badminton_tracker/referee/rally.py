@@ -5,13 +5,24 @@
     OUT nearest B's half    -> Player B wins
     OUT nearest A's half    -> Player A wins
 
-Exactly on a boundary line is IN. Exactly on the net line, the half is
-the one where the shuttle came to rest.
+Like real badminton, any part of the shuttle on a line is IN: given the
+shuttle's box at the contact point, it is IN if any part of the box's
+bottom edge is inside or on the boundary, and OUT only if all of it is
+outside. Exactly on the net line, the half is the one where the shuttle
+came to rest.
 """
 
 from typing import NamedTuple
 
-from badminton_tracker.court.geometry import NET_X_M, ON_LINE_TOLERANCE_M, half_for, locate
+from badminton_tracker.court.geometry import (
+    NET_X_M,
+    ON_LINE_TOLERANCE_M,
+    edge_distance_outside,
+    edge_touches_court,
+    half_for,
+    locate,
+    pixel_to_court,
+)
 from badminton_tracker.rules.singles_game import Player, other_player
 
 
@@ -24,15 +35,24 @@ class RallyCall(NamedTuple):
     stop_distance_m: float
 
 
-def decide_rally(homography, contact_pixel, stop_pixel):
+def decide_rally(homography, contact_pixel, stop_pixel, contact_box=None):
     contact = locate(homography, contact_pixel)
     half = contact.half
     if abs(contact.x_m - NET_X_M) <= ON_LINE_TOLERANCE_M:
         half = half_for(locate(homography, stop_pixel).x_m)
+    is_in, distance_m = contact.is_in, contact.distance_to_line_m
+    if contact_box is not None:
+        # The box's bottom edge, in court metres.
+        left = pixel_to_court(homography, (contact_box.x1, contact_box.y2))
+        right = pixel_to_court(homography, (contact_box.x2, contact_box.y2))
+        is_in = edge_touches_court(left, right)
+        if not is_in:
+            distance_m = edge_distance_outside(left, right)
+        elif not contact.is_in:
+            distance_m = 0.0  # only part of the shuttle is on the line
     stop = locate(homography, stop_pixel)
-    winner = other_player(half) if contact.is_in else half
-    return RallyCall(winner, half, contact.is_in, contact.distance_to_line_m,
-                     stop.is_in, stop.distance_to_line_m)
+    winner = other_player(half) if is_in else half
+    return RallyCall(winner, half, is_in, distance_m, stop.is_in, stop.distance_to_line_m)
 
 
 def _where(is_in, distance_m):

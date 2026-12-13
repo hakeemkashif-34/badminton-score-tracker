@@ -93,8 +93,6 @@ PAUSED_TICK_MS = 30
 RATE_PRINT_SECONDS = 5
 # Text and lines on a call picture are sized as on a camera window this many points wide.
 CALL_PICTURE_POINTS_WIDE = 960
-# Looking back for the real contact point, the detector accepts weaker boxes.
-LOOK_BACK_CONFIDENCE = 0.1
 
 
 def open_source(camera_index, video_path):
@@ -450,7 +448,7 @@ class GameApp:
         checked if the referee asks for it. Adds up the time it takes."""
         for frame in frames:
             started = time.monotonic()
-            detections = self.detector.detect(frame, min_confidence=LOOK_BACK_CONFIDENCE)
+            detections = self.detector.detect(frame)
             self.look_back_seconds += time.monotonic() - started
             yield detections
 

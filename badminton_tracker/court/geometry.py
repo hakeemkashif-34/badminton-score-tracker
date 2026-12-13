@@ -15,6 +15,7 @@ transform (homography) built from those clicks turns any pixel into
 court metres. Everything here is pure: numpy only, no OpenCV or UI.
 """
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -131,3 +132,41 @@ def describe(point):
         f"{point.half.value}'s half, {status}, "
         f"{point.distance_to_line_m:.1f} m from the nearest line."
     )
+
+
+def metres_outside_court(x_m, y_m):
+    """0 on or inside the court, otherwise the distance to its boundary."""
+    dx = max(0.0, -x_m, x_m - COURT_LENGTH_M)
+    dy = max(0.0, -y_m, y_m - COURT_WIDTH_M)
+    return math.hypot(dx, dy)
+
+
+def edge_touches_court(a, b):
+    """True if any part of the segment a-b (court metres) is inside or on
+    the boundary of the court. Clips the segment to the court rectangle."""
+    t = ON_LINE_TOLERANCE_M
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    start, end = 0.0, 1.0
+    for p, q in ((-dx, a[0] + t), (dx, COURT_LENGTH_M + t - a[0]),
+                 (-dy, a[1] + t), (dy, COURT_WIDTH_M + t - a[1])):
+        if p == 0:
+            if q < 0:
+                return False
+        elif p < 0:
+            start = max(start, q / p)
+        else:
+            end = min(end, q / p)
+    return start <= end
+
+
+def _point_to_segment(point, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length_sq = dx * dx + dy * dy
+    s = 0.0 if length_sq == 0 else max(0.0, min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length_sq))
+    return math.hypot(point[0] - (a[0] + s * dx), point[1] - (a[1] + s * dy))
+
+
+def edge_distance_outside(a, b):
+    """For a segment fully outside the court: how far its closest part is."""
+    return min(metres_outside_court(*a), metres_outside_court(*b),
+               *(_point_to_segment(corner, a, b) for corner in COURT_CORNERS_M))

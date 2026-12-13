@@ -4,11 +4,13 @@ Pure logic, no camera code. Feed it the detections for each frame (an
 empty list when there are none) and the frame's time in seconds. Times,
 not frame counts, so a slow laptop and a 60 fps video behave the same.
 
-The detector only sees shuttles on the floor. The first spot it sees
-after no shuttle (or after the last landing was scored) is saved as the
-contact point. The shuttle is then followed as it slides or bounces,
-and the landing is confirmed once it has stayed still for 1 second,
-wherever it ends up. The call is made from the contact point.
+The detector also sees shuttles still in the air, falling down the
+picture. The contact point is the touchdown: the first sighting that has
+moved down the picture by less than half its box height since the one
+before. Earlier sightings, still falling, are ignored. The shuttle is
+then followed as it slides or bounces, and the landing is confirmed once
+it has stayed still for 1 second, wherever it ends up. The call is made
+from the contact point.
 """
 
 import math
@@ -28,6 +30,8 @@ MAX_MISSING_SECONDS = 0.5
 # A fast sliding shuttle can be missed for longer. The contact point is
 # only forgotten once the shuttle has been gone for more than this.
 CONTACT_MISSING_SECONDS = 1.0
+# Touchdown: moved down the picture by less than this part of the box height.
+TOUCHDOWN_BOX_FRACTION = 0.5
 
 
 class Landing(NamedTuple):
@@ -35,11 +39,19 @@ class Landing(NamedTuple):
     spot: tuple  # (x, y) pixel where it came to rest
     time: float
     stopped_at: float  # when it stopped moving: the 1 second still counts from here
+    contact_box: object = None  # the shuttle's box at the contact point
 
 
 def floor_point(detection):
     """Where a shuttle touches the floor: the bottom-centre of its box."""
     return ((detection.x1 + detection.x2) / 2, detection.y2)
+
+
+def touched_down(before, now):
+    """True if the shuttle moved down the picture by less than half its box
+    height between these two sightings, so it is no longer falling."""
+    moved_down = floor_point(now)[1] - floor_point(before)[1]
+    return moved_down < TOUCHDOWN_BOX_FRACTION * (now.y2 - now.y1)
 
 
 def box_size(detection):
@@ -58,13 +70,19 @@ class StillShuttleTracker:
         self.rearm_seconds = rearm_seconds
         self.max_missing_seconds = max_missing_seconds
 
-        self.contact = None  # first floor spot, kept until the next rally starts
+        self.contact_box = None  # the box at touchdown, kept until the next rally starts
+        self.last_seen = None  # the last sighting, for the touchdown test
         self.anchor = None  # where the shuttle stopped
         self.anchor_time = None
         self.last_seen_time = None
         self.landed_spot = None  # set after a landing until the shuttle leaves
         self.away_since = None
         self.seconds_left = None  # countdown for the camera window
+
+    @property
+    def contact(self):
+        """Where the shuttle touched down (pixels), or None."""
+        return floor_point(self.contact_box) if self.contact_box is not None else None
 
     def update(self, detections, time, can_land=True):
         """A Landing on the frame it is confirmed, otherwise None. With
@@ -85,21 +103,24 @@ class StillShuttleTracker:
                 self.anchor = None
                 self.seconds_left = None
             if missing > CONTACT_MISSING_SECONDS + 1e-9:
-                self.contact = None
+                self.contact_box = None
 
         if spot is None:
             return None
 
-        if self.contact is None:
-            self.contact = spot
+        if self.contact_box is None and self.last_seen is not None \
+                and time - self.last_seen_time <= self.max_missing_seconds + 1e-9 \
+                and touched_down(self.last_seen, best):
+            self.contact_box = best
         if self.anchor is None or _distance(spot, self.anchor) > tolerance:
             self.anchor = spot
             self.anchor_time = time
+        self.last_seen = best
         self.last_seen_time = time
 
         still_for = time - self.anchor_time
-        if still_for >= self.still_seconds - 1e-9 and can_land:
-            landing = Landing(self.contact, self.anchor, time, self.anchor_time)
+        if still_for >= self.still_seconds - 1e-9 and can_land and self.contact_box is not None:
+            landing = Landing(self.contact, self.anchor, time, self.anchor_time, self.contact_box)
             self.landed_spot = self.anchor
             self.away_since = None
             self.anchor = None
@@ -115,7 +136,7 @@ class StillShuttleTracker:
         self.anchor = None
         self.seconds_left = None
         if self.landed_spot is None:
-            self.contact = None
+            self.contact_box = None
 
     def _wait_for_shuttle_to_leave(self, spot, time, tolerance):
         if spot is not None and _distance(spot, self.landed_spot) <= tolerance:
@@ -125,4 +146,4 @@ class StillShuttleTracker:
             self.away_since = time
         elif time - self.away_since >= self.rearm_seconds - 1e-9:
             self.landed_spot = None
-            self.contact = None  # the next spot seen starts a new rally
+            self.contact_box = None  # the next touchdown starts a new rally

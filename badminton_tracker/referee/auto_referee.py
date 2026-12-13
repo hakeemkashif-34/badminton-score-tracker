@@ -4,16 +4,18 @@
    limit given) are ignored, so the couch and other things off the court
    are never a shuttle. A small taped court stretches distances, so the
    limit is generous.
-2. When a shuttle is first seen on the floor, the frames just before it
-   are checked (with a lower confidence threshold) for an earlier sighting
-   within the slide radius (5 m, or the radius given). The earliest one
-   becomes the contact point.
+2. The contact point is the touchdown: the first sighting where the
+   shuttle has stopped moving down the picture (see still_tracker). The
+   frames just before it are then checked for an earlier sighting within
+   the slide radius (5 m, or the radius given) that passes the same
+   touchdown test. The earliest one becomes the contact point.
 3. The contact point is only kept if the shuttle is seen within the slide
-   radius of it in at least 2 of the next 5 frames checked. Once kept, it
-   stays until the landing is called, however far the shuttle slides,
-   unless the shuttle is gone for more than 1 second. Otherwise it is forgotten, but
-   the 1 second still keeps counting from when the shuttle stopped. The
-   call waits until a contact point is confirmed.
+   radius of it in at least 2 of the next 5 frames checked. Otherwise it
+   is forgotten, but the 1 second still keeps counting from when the
+   shuttle stopped, and the call waits until a contact point is
+   confirmed. Once kept, it stays until the landing is called, however
+   far the shuttle slides, unless the shuttle is gone for more than
+   1 second.
 
 After a point (a call here, or a key press), new landings are ignored for
 3 seconds. After that, a landing still needs the usual 1 second still.
@@ -21,9 +23,9 @@ After a point (a call here, or a key press), new landings are ignored for
 
 import math
 
-from badminton_tracker.court.geometry import COURT_LENGTH_M, COURT_WIDTH_M, pixel_to_court
+from badminton_tracker.court.geometry import metres_outside_court, pixel_to_court
 from badminton_tracker.referee.rally import decide_rally
-from badminton_tracker.referee.still_tracker import StillShuttleTracker, floor_point
+from badminton_tracker.referee.still_tracker import StillShuttleTracker, floor_point, touched_down
 
 COOLDOWN_SECONDS = 3.0
 MAX_OUTSIDE_COURT_M = 4.0
@@ -31,13 +33,6 @@ MAX_OUTSIDE_COURT_M = 4.0
 SLIDE_RADIUS_M = 5.0
 CONFIRM_CHECKS = 5
 CONFIRM_HITS = 2
-
-
-def metres_outside_court(x_m, y_m):
-    """0 on or inside the court, otherwise the distance to its boundary."""
-    dx = max(0.0, -x_m, x_m - COURT_LENGTH_M)
-    dy = max(0.0, -y_m, y_m - COURT_WIDTH_M)
-    return math.hypot(dx, dy)
 
 
 def ignored_message(distance_m, limit_m):
@@ -146,7 +141,7 @@ class AutoReferee:
                 # Forget the contact, but not when the shuttle stopped: the
                 # next detection starts a new contact point.
                 self.pending = None
-                self.tracker.contact = None
+                self.tracker.contact_box = None
                 forgot = True
 
         had_contact = self.tracker.contact is not None
@@ -154,31 +149,40 @@ class AutoReferee:
         landing = self.tracker.update(detections, time,
                                       can_land=had_contact and self.pending is None)
         if forgot:
-            self.tracker.contact = None  # this frame's sighting doesn't start a new one
+            self.tracker.contact_box = None  # this frame's sighting doesn't start a new one
         if self.tracker.contact is None:
             self.pending = None  # the tracker lost it
 
         if not had_contact and self.tracker.contact is not None:
-            # First seen on the floor: look back, then wait for confirmation.
-            first = self.tracker.contact
-            self.pending, self.checks, self.hits = first, 0, 0
+            # Touchdown: look back, then wait for confirmation.
+            self.pending, self.checks, self.hits = self.tracker.contact, 0, 0
             if earlier_detections is not None:
-                self.tracker.contact = self.look_back(first, earlier_detections(time))
+                self.tracker.contact_box = self.look_back(self.tracker.contact_box,
+                                                          earlier_detections(time))
 
         if landing is None:
             return None
         self.last_landing = landing
         self.start_cooldown(time)
-        return decide_rally(self.homography, landing.contact, landing.spot)
+        return decide_rally(self.homography, landing.contact, landing.spot, landing.contact_box)
 
     def look_back(self, first, earlier):
-        """The earliest floor spot within the slide radius of the first one, going back
-        frame by frame until a frame doesn't have one."""
+        """The box of the earliest touchdown before the first one, within the
+        slide radius. Goes back frame by frame: a sighting counts if it had
+        stopped moving down since the frame before it. Stops at the first
+        frame that fails or has no sighting."""
+        first_spot = floor_point(first)
         contact = first
+        newer = None  # the sighting in the newer frame, waiting for its test
         for detections in earlier:
             near = [d for d in detections
-                    if self.metres_apart(floor_point(d), first) <= self.slide_radius_m]
-            if not near:
+                    if self.metres_apart(floor_point(d), first_spot) <= self.slide_radius_m]
+            older = max(near, key=lambda d: d.confidence, default=None)
+            if newer is not None:
+                if older is None or not touched_down(older, newer):
+                    break
+                contact = newer
+            if older is None:
                 break
-            contact = floor_point(max(near, key=lambda d: d.confidence))
+            newer = older
         return contact
