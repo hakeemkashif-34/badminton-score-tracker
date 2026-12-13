@@ -14,6 +14,8 @@ import tkinter as tk
 from badminton_tracker.court.calibration import load_calibration
 from badminton_tracker.court.geometry import compute_homography
 from badminton_tracker.detector.detector import MODEL_PATH, ShuttleDetector
+from badminton_tracker.detector.person_detector import PERSON_MODEL, PersonDetector
+from badminton_tracker.referee.person_filter import PERSON_EVERY_CHECKS
 from badminton_tracker.referee.auto_referee import GAME_MIN_CONFIDENCE, MAX_OUTSIDE_COURT_M, SLIDE_RADIUS_M
 from badminton_tracker.referee.file_names import calibration_file_for
 from badminton_tracker.referee.game_app import GameApp, calibrate, open_source
@@ -63,9 +65,16 @@ def main():
 
     print(f"Video: {source.name}. Model on {detector.device} at --imgsz {args.imgsz}.")
     print(f"Detector confidence threshold: {args.conf}")
+    try:
+        person_detector = PersonDetector()
+        print(f"Person detector: {PERSON_MODEL} every {PERSON_EVERY_CHECKS} checks. "
+              "Shuttles in a person's hands are ignored.")
+    except Exception as error:  # e.g. no internet the first time, to download it
+        print(f"No person detector ({error}). Shuttles in hands won't be ignored.")
+        person_detector = None
     GameApp(root, source, detector, homography, video_path=args.video,
             calibration_path=calibration_path, max_out_m=args.max_out,
-            slide_radius_m=args.slide_radius).run()
+            slide_radius_m=args.slide_radius, person_detector=person_detector).run()
 
 
 if __name__ == "__main__":

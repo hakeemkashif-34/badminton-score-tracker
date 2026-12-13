@@ -67,6 +67,7 @@ from badminton_tracker.referee.auto_referee import (
 from badminton_tracker.referee.coin_toss import TOSS_PROMPT, describe_toss, flip_coin
 from badminton_tracker.referee.file_names import call_picture_path, recording_paths
 from badminton_tracker.referee.frame_history import FrameHistory
+from badminton_tracker.referee.person_filter import HANDS_MESSAGE, PersonSchedule, split_by_people
 from badminton_tracker.referee.playback import PlaybackClock, detection_rate
 from badminton_tracker.referee.rally import describe_call
 from badminton_tracker.referee.reconnect import RECONNECTING_MESSAGE, Reconnector, camera_lost
@@ -94,6 +95,7 @@ PAUSED_TICK_MS = 30
 RATE_PRINT_SECONDS = 5
 # Text and lines on a call picture are sized as on a camera window this many points wide.
 CALL_PICTURE_POINTS_WIDE = 960
+PERSON_GREY = (110, 110, 110)  # faint, so it doesn't get in the way
 
 
 def open_source(camera_index, video_path):
@@ -192,7 +194,8 @@ def calibrate(source, calibration_path):
 
 class GameApp:
     def __init__(self, root, source, detector, homography, video_path=None, calibration_path=None,
-                 max_out_m=MAX_OUTSIDE_COURT_M, slide_radius_m=SLIDE_RADIUS_M):
+                 max_out_m=MAX_OUTSIDE_COURT_M, slide_radius_m=SLIDE_RADIUS_M,
+                 person_detector=None):
         self.root = root
         self.window = window_title(video_path)  # the camera window's name and title
         self.source = source
@@ -200,6 +203,11 @@ class GameApp:
         self.referee = AutoReferee(homography, max_out_m, slide_radius_m)
         self.ignored_throttle = Throttle()  # "Ignored: ..." at most once a second
         self.never_in_air_throttle = Throttle()
+        # People, found every few checks: shuttles in their hands are ignored.
+        self.person_detector = person_detector
+        self.person_schedule = PersonSchedule()
+        self.people = []
+        self.hands_throttle = Throttle()
         self.look_back_seconds = 0.0
         self.court_lines_px = court_lines_in_pixels(homography)
         self.frames_read = 0
@@ -432,9 +440,14 @@ class GameApp:
 
     def check_frame(self, frame_time, frames_before):
         """Detect, score, and look back for the contact point on a new landing."""
+        if self.person_detector is not None and self.person_schedule.due():
+            self.people = self.person_detector.detect(self.frame)
         self.detections, ignored_m = self.referee.split_by_court(self.detector.detect(self.frame))
         if ignored_m is not None and self.ignored_throttle.ready(time.monotonic()):
             print(ignored_message(ignored_m, self.referee.max_out_m))
+        self.detections, in_hands = split_by_people(self.detections, self.people)
+        if in_hands and self.hands_throttle.ready(time.monotonic()):
+            print(HANDS_MESSAGE)
         self.count_detection()
 
         def look_back(t):
@@ -452,7 +465,7 @@ class GameApp:
         checked if the referee asks for it. Adds up the time it takes."""
         for frame in frames:
             started = time.monotonic()
-            detections = self.detector.detect(frame)
+            detections = split_by_people(self.detector.detect(frame), self.people)[0]
             self.look_back_seconds += time.monotonic() - started
             yield detections
 
@@ -568,8 +581,12 @@ class GameApp:
         cv2.imshow(self.window, image)
 
     def draw_overlay(self, image, fit, detections):
-        """Court lines, contact dot, detection box with its confidence, and the countdown."""
+        """Faint person boxes, court lines, contact dot, detection box with its
+        confidence, and the countdown."""
         ui = fit.ui_scale
+        for person in self.people:
+            cv2.rectangle(image, fit.to_canvas((person.x1, person.y1)),
+                          fit.to_canvas((person.x2, person.y2)), PERSON_GREY, screen_px(1, fit))
         for start, end in self.court_lines_px:
             cv2.line(image, fit.to_canvas(start), fit.to_canvas(end), GREEN,
                      screen_px(COURT_LINE_SCREEN_PX, fit), cv2.LINE_AA)
