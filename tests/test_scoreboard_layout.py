@@ -4,6 +4,9 @@ import pytest
 
 from badminton_tracker.rules.singles_game import Player
 from badminton_tracker.scoreboard.layout import (
+    LIVE_LABEL,
+    REPLAY_LABEL,
+    game_label,
     COURT_LENGTH,
     COURT_WIDTH,
     DRAWN_SHORT_SERVICE_LINE_FROM_NET,
@@ -122,3 +125,54 @@ def test_real_court_measurements_are_unchanged():
 
     assert SHORT_SERVICE_LINE_FROM_NET_M == 1.98
     assert (COURT_LENGTH_M, COURT_WIDTH_M, NET_X_M) == (13.4, 5.18, 6.7)
+
+
+# ----- The LIVE or REPLAY label above the 2 scores -----
+
+def test_label_texts():
+    assert LIVE_LABEL == "LIVE"
+    assert REPLAY_LABEL == "REPLAY"
+
+
+def test_live_game_shows_live():
+    assert game_label(replay=False) == "LIVE"
+
+
+def test_replay_shows_replay():
+    assert game_label(replay=True) == "REPLAY"
+
+
+def test_no_label_unless_asked_for():
+    """The manual scoreboard (run_scoreboard.py) has no label."""
+    assert scoreboard_layout(1440, 900).label is None
+    assert scoreboard_layout(480, 900).label is None
+
+
+@pytest.mark.parametrize("width, height", [(1440, 900), (480, 900), (640, 1080)])
+def test_label_sits_above_both_scores(width, height):
+    layout = scoreboard_layout(width, height, labelled=True)
+    label = layout.label
+
+    assert layout.score.y1 <= label.y1
+    assert layout.score.x1 <= label.x1 and label.x2 <= layout.score.x2
+    for card in layout.cards.values():
+        assert label.y2 <= card.y1
+    assert 0 < layout.label_font <= label.height
+
+
+@pytest.mark.parametrize("width, height", [(1440, 900), (480, 900)])
+def test_label_is_small(width, height):
+    layout = scoreboard_layout(width, height, labelled=True)
+
+    assert layout.label_font < 0.5 * layout.name_font
+    assert layout.cards[Player.A].height > 0.85 * scoreboard_layout(width, height).cards[Player.A].height
+
+
+@pytest.mark.parametrize("width, height", [(1440, 900), (480, 900)])
+def test_scores_still_fit_with_the_label(width, height):
+    layout = scoreboard_layout(width, height, labelled=True)
+
+    for card in layout.cards.values():
+        assert layout.score.y1 <= card.y1 and card.y2 <= layout.score.y2
+    card = layout.cards[Player.A]
+    assert layout.name_font + layout.digit_font <= card.height

@@ -1,0 +1,25 @@
+# Redis and the phone scoreboard. python run_game.py starts and stops these.
+services:
+  redis:
+    image: redis:7-alpine
+    # The live game only needs to last while the game runs, so nothing is saved to disk.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  scoreboard:
+    build: ./scoreboard_server
+    ports:
+      - "8080:8080"
+    environment:
+      REDIS_ADDR: redis:6379
+      PORT: "8080"
+      HOST_IP: ${HOST_IP:-}
+    depends_on:
+      redis:
+        condition: service_healthy

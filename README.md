@@ -40,6 +40,26 @@ The detector, calibration, rules engine and voice now score a live game by thems
 
 ![10-spot test plan](https://github.com/user-attachments/assets/4b199d48-0a12-496e-a522-0c2ffa240240)
 
-## Next
+## 📱 Milestone 6: Services and Phone Scoreboard
 
-Milestone 6 splits it into separate services (Go, Redis, WebSockets), so the score can also show on a phone.
+The app is now split into separate services that talk through Redis, and the live score shows on any phone on the same Wi-Fi.
+
+1. Detector service (Python, on the Mac): runs the camera, calibration, shuttle detector and landing rules. When it decides a landing, it sends a landing event (side, IN or OUT, distance, time).
+2. Game service (Python, on the Mac): scores each landing with the rules engine and sends a score event after every point. It keeps the live game in Redis, so if it restarts it picks up the same score. It also runs the scoreboard window, the voice, the coin toss and the keys.
+3. Scoreboard server (Go, in Docker): pushes each score event to connected phones over WebSockets, and serves the phone scoreboard page.
+4. Redis (in Docker): carries the events between the services and holds the live game state.
+
+### Run a game
+
+1. Open Docker Desktop and wait until it says it's running.
+2. Start everything with one command:
+
+```bash
+python run_game.py
+```
+
+3. The terminal prints the phone address, for example `Phone scoreboard: open http://192.168.1.23:8080 on your phone`. Open it on a phone on the same Wi-Fi as the Mac.
+4. Press F to flip the coin and play.
+5. Press Esc in either window to shut everything down, including the Docker containers.
+
+To replay a recording, add `--video recordings/<name>.mp4`. A replay starts by itself with Player A serving, and everything shuts down when the video ends.

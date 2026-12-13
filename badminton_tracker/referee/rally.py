@@ -49,12 +49,16 @@ def line_status(homography, pixel, box=None):
     return True, point.distance_to_line_m
 
 
+def rally_winner(half, is_in):
+    """IN wins the rally for the other player, OUT for the player whose half it was nearest."""
+    return other_player(half) if is_in else half
+
+
 def decide_rally(homography, contact_pixel, stop_pixel, contact_box=None, stop_box=None):
     is_in, distance_m = line_status(homography, stop_pixel, stop_box)
     contact_is_in, contact_distance_m = line_status(homography, contact_pixel, contact_box)
     half = locate(homography, stop_pixel).half
-    winner = other_player(half) if is_in else half
-    return RallyCall(winner, half, is_in, distance_m, contact_is_in, contact_distance_m)
+    return RallyCall(rally_winner(half, is_in), half, is_in, distance_m, contact_is_in, contact_distance_m)
 
 
 def _where(is_in, distance_m):

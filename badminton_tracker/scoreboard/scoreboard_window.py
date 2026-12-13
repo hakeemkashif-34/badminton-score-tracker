@@ -81,6 +81,7 @@ class ScoreboardWindow:
         self.out_of_bounds = False  # the last rally ended OUT
         self.toss_message = None  # shown until the first rally ends
         self.controls = list(CONTROLS_LIST)  # lines of the H controls panel
+        self.label = None  # small text above the scores, LIVE or REPLAY in a game
 
         self.root.title("Badminton Score Tracker")
         self.root.configure(background=theme.BACKGROUND)
@@ -181,7 +182,7 @@ class ScoreboardWindow:
             height = self.root.winfo_screenheight()
 
         # Every size comes from the window size, so the layout fills any window.
-        layout = scoreboard_layout(width, height)
+        layout = scoreboard_layout(width, height, labelled=self.label is not None)
         self.unit = layout.unit
         self.draw_score_panel(layout)
         self.draw_court_panel(layout)
@@ -198,6 +199,11 @@ class ScoreboardWindow:
 
     def draw_score_panel(self, layout):
         self.draw_panel_box(layout.score)
+        if layout.label is not None:
+            self.canvas.create_text(
+                *layout.label.centre, text=self.label,
+                font=theme.font(layout.label_font, "bold"), fill=theme.MUTED_TEXT,
+            )
         for player, card in layout.cards.items():
             self.draw_score_card(card, player, layout)
 

@@ -1,0 +1,144 @@
+"""The game service's window: the Tkinter scoreboard, the voice and the keys.
+
+Keys:
+    F    Flip the coin for the first server (live games; a replay starts by itself)
+    A    Player A's point
+    B    Player B's point
+    U    Undo the last point
+    N    New game (back to the coin toss)
+    V    Full-screen scoreboard, with the camera window hidden, and back
+    L    Show or hide the court lines on the camera window
+    H    Show or hide the controls panel
+    Esc  Quit everything
+
+Keys typed here are sent to the detector too, and the other way round.
+Tkinter polls Redis for landings and keys every few milliseconds, on
+the main thread, so no threads are needed.
+"""
+
+import random
+
+import redis
+
+from badminton_tracker.referee.game_keys import GAME_CONTROLS, SHARED_KEYS
+from badminton_tracker.referee.screen_split import split_screen
+from badminton_tracker.scoreboard import theme
+from badminton_tracker.scoreboard.announcer import Announcer
+from badminton_tracker.scoreboard.layout import game_label
+from badminton_tracker.scoreboard.scoreboard_window import ScoreboardWindow
+from badminton_tracker.services.bus import NO_REDIS_MESSAGE
+from badminton_tracker.services.events import KEYS, key_event
+from badminton_tracker.services.game_service import GameService
+
+SENDER = "game"
+POLL_MS = 10
+# Wait for macOS to finish leaving full screen before placing the window.
+LEAVE_FULL_SCREEN_MS = 700
+
+
+class ScoreboardView:
+    """Shows the game on the Tkinter scoreboard and says it out loud."""
+
+    def __init__(self, scoreboard):
+        self.scoreboard = scoreboard
+
+    def show(self, game, out_of_bounds, toss_message):
+        self.scoreboard.game = game
+        self.scoreboard.out_of_bounds = out_of_bounds
+        self.scoreboard.toss_message = toss_message
+        self.scoreboard.redraw()
+
+    def speak(self, text):
+        self.scoreboard.announcer.speak(text)
+
+
+class GameWindow:
+    def __init__(self, root, bus, replay=False):
+        """bus is a RedisBus subscribed to the key channel. A replay has no coin toss."""
+        self.root = root
+        self.bus = bus
+        self.running = True
+        self.stop_requested = False  # set by Ctrl+C, checked each poll
+        self.full_screen = False
+
+        self.scoreboard = ScoreboardWindow(root, Announcer(), fullscreen=False, place=self.split_place())
+        self.scoreboard.waiting_message = [
+            ("Press ", theme.TEXT), ("F", theme.KEY_HIGHLIGHT), (" to flip a coin", theme.TEXT),
+        ]
+        # V and L only exist in a game, so add them to the H controls panel, before Esc.
+        self.scoreboard.controls[-1:-1] = GAME_CONTROLS
+        self.scoreboard.label = game_label(replay)  # LIVE or REPLAY above the scores
+        # Replace the scoreboard's own key handler.
+        root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
+        root.protocol("WM_DELETE_WINDOW", self.quit)
+
+        self.service = GameService(bus, ScoreboardView(self.scoreboard), random.Random(), replay)
+
+    def split_place(self):
+        """The right third of the screen, between the menu bar and the Dock."""
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = min(self.root.winfo_screenheight(), self.root.wm_maxsize()[1])
+        return split_screen(screen_w, screen_h)[1]
+
+    def run(self):
+        self.service.start()
+        self.root.after(POLL_MS, self.poll)
+        self.root.mainloop()
+
+    def quit(self):
+        """Esc or closing the window: the detector stops too."""
+        if self.running:
+            self.running = False
+            try:
+                self.bus.publish(KEYS, key_event("escape", SENDER))
+            except redis.ConnectionError:
+                pass  # Redis is already gone
+            self.root.destroy()
+
+    def handle_key(self, key, from_other=False):
+        if key in SHARED_KEYS and not from_other:
+            self.bus.publish(KEYS, key_event(key, SENDER))
+        if key == "escape":
+            self.quit()
+        elif key == "v":
+            self.toggle_full_screen()
+        elif key == "h":
+            self.scoreboard.toggle_controls()
+        else:
+            self.service.handle_key(key)
+
+    def toggle_full_screen(self):
+        """V: full-screen scoreboard (the detector hides its camera window), or back to the split."""
+        self.full_screen = not self.full_screen
+        if self.full_screen:
+            self.root.attributes("-fullscreen", True)
+            self.root.focus_force()
+        else:
+            self.root.attributes("-fullscreen", False)
+            self.root.after(LEAVE_FULL_SCREEN_MS, self.restore_split)
+
+    def restore_split(self):
+        if self.full_screen or not self.running:
+            return
+        x, y, width, height = self.split_place()
+        self.root.geometry(f"{width}x{height}+{x}+{y}")
+
+    def poll(self):
+        """Landing events and keys from the detector."""
+        if not self.running:
+            return
+        if self.stop_requested:
+            self.quit()
+            return
+        try:
+            for _channel, event in self.bus.messages():
+                if event["type"] == "key" and event["sender"] != SENDER:
+                    self.handle_key(event["key"], from_other=True)
+                if not self.running:
+                    return
+            self.service.read_landings()
+        except redis.ConnectionError:
+            print(NO_REDIS_MESSAGE)
+            self.quit()
+            return
+        self.root.after(POLL_MS, self.poll)

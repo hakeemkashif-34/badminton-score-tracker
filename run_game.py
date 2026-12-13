@@ -1,80 +1,113 @@
-"""Score a singles game by itself:
+"""Start everything for a game, with one command:
 
     python run_game.py [--camera N | --video PATH] [--imgsz 960] [--conf 0.5] [--max-out 4] [--slide-radius 5] [--recalibrate]
 
-Uses the saved court calibration, or asks you to click the 4 corners if
-there isn't one. Prints one line per rally, then updates the scoreboard
-and says the score.
+1. Redis and the phone scoreboard server, in Docker
+2. The game service: scoreboard, voice, coin toss and keys
+3. The detector service: camera, calibration and landing rules, with
+   the options above
+
+Esc in either window stops everything, and so does the end of a --video
+replay. A replay starts by itself with Player A serving: no coin toss.
+If the game service stops on its own, it is started again and picks up
+the same score from Redis.
+Needs Docker Desktop running.
 """
 
-import argparse
+import os
+import socket
+import subprocess
 import sys
-import tkinter as tk
+import time
+from pathlib import Path
 
-from badminton_tracker.court.calibration import load_calibration
-from badminton_tracker.court.geometry import compute_homography
-from badminton_tracker.detector.detector import MODEL_PATH, ShuttleDetector
-from badminton_tracker.detector.person_detector import PERSON_MODEL, PersonDetector
-from badminton_tracker.referee.person_filter import PERSON_EVERY_CHECKS
-from badminton_tracker.referee.auto_referee import GAME_MIN_CONFIDENCE, MAX_OUTSIDE_COURT_M, SLIDE_RADIUS_M
-from badminton_tracker.referee.file_names import calibration_file_for
-from badminton_tracker.referee.game_app import GameApp, calibrate, open_source
+from badminton_tracker.services.output import print_line_by_line
 
-DEFAULT_IMAGE_SIZE = 960
+print_line_by_line()
+
+FOLDER = Path(__file__).resolve().parent
+PYTHON = sys.executable
+# Give a service this long to stop by itself after the other one did.
+STOP_SECONDS = 5
+# A game service that stops sooner than this after starting isn't started again.
+SHORTEST_RUN_SECONDS = 5
+
+
+def local_network_address():
+    """The Mac's address on the Wi-Fi, for the phone. No packet is sent."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        try:
+            sock.connect(("8.8.8.8", 80))
+            return sock.getsockname()[0]
+        except OSError:
+            return ""
+
+
+def game_service_args(detector_args):
+    """A --video replay starts without a coin toss."""
+    is_replay = any(arg == "--video" or arg.startswith("--video=") for arg in detector_args)
+    return ["--replay"] if is_replay else []
+
+
+def docker_compose(*args, **kwargs):
+    return subprocess.run(["docker", "compose", *args], cwd=FOLDER, **kwargs)
+
+
+def start(script, *args):
+    return subprocess.Popen([PYTHON, str(FOLDER / script), *args], cwd=FOLDER)
+
+
+def stop(process, wait_seconds=STOP_SECONDS):
+    """Wait for a service to stop by itself, then ask it to."""
+    if process.poll() is not None:
+        return
+    try:
+        process.wait(timeout=wait_seconds)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+        process.wait()
+
+
+def run_services(detector_args):
+    game_args = game_service_args(detector_args)
+    game = start("run_game_service.py", *game_args)
+    game_started = time.monotonic()
+    detector = start("run_detector.py", *detector_args)
+    try:
+        while detector.poll() is None:
+            if game.poll() is not None:
+                if game.returncode == 0:
+                    break  # Esc in the scoreboard: the detector stops too
+                if time.monotonic() - game_started < SHORTEST_RUN_SECONDS:
+                    print("The game service stopped straight after starting, so everything stops.")
+                    break
+                print("The game service stopped. Starting it again: it picks up the score from Redis.")
+                game = start("run_game_service.py", *game_args)
+                game_started = time.monotonic()
+            time.sleep(0.2)
+    except KeyboardInterrupt:
+        pass  # Ctrl+C reaches the services too, and they stop
+    finally:
+        stop(detector)
+        # After Esc it stops by itself. After an error, ask it straight away.
+        stop(game, STOP_SECONDS if detector.returncode == 0 else 0)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Score a singles game from the camera or a video")
-    source_group = parser.add_mutually_exclusive_group()
-    source_group.add_argument("--camera", type=int, help="camera number, skips the picker")
-    source_group.add_argument("--video", help="recorded video file to use instead of a camera")
-    parser.add_argument("--imgsz", type=int, default=DEFAULT_IMAGE_SIZE,
-                        help=f"detector image size (default {DEFAULT_IMAGE_SIZE})")
-    parser.add_argument("--conf", type=float, default=GAME_MIN_CONFIDENCE,
-                        help=f"lowest detector confidence to count a shuttle (default {GAME_MIN_CONFIDENCE})")
-    parser.add_argument("--max-out", type=float, default=MAX_OUTSIDE_COURT_M,
-                        help="ignore boxes more than this many court metres outside the court "
-                             f"(default {MAX_OUTSIDE_COURT_M:g})")
-    parser.add_argument("--slide-radius", type=float, default=SLIDE_RADIUS_M,
-                        help="how far, in court metres, a shuttle can slide from where it "
-                             f"first touched and still be the same landing (default {SLIDE_RADIUS_M:g})")
-    parser.add_argument("--recalibrate", action="store_true", help="click the court corners again")
-    args = parser.parse_args()
-
+    environment = dict(os.environ, HOST_IP=local_network_address())
+    print("Starting Redis and the phone scoreboard in Docker...")
+    if docker_compose("up", "-d", "--build", "--wait", env=environment).returncode != 0:
+        sys.exit("Docker didn't start. Open Docker Desktop, wait for it to say it's running, and try again.")
+    # The Go server prints the address to open on the phone.
+    server_log = subprocess.Popen(["docker", "compose", "logs", "--follow", "--no-log-prefix", "scoreboard"],
+                                  cwd=FOLDER)
     try:
-        detector = ShuttleDetector(MODEL_PATH, args.imgsz, args.conf)
-    except FileNotFoundError as error:
-        sys.exit(str(error))
-
-    # Tkinter first, before any OpenCV window, so they share one Mac app.
-    root = tk.Tk()
-    root.withdraw()
-
-    source = open_source(args.camera, args.video)
-    calibration_path = calibration_file_for(args.video)
-    corners = None if args.recalibrate else load_calibration(calibration_path, source.frame_size)
-    if corners is None:
-        print(f"No calibration at {calibration_path}. Click the 4 singles court corners, then press Enter.")
-        homography = calibrate(source, calibration_path)
-        if homography is None:
-            source.release()
-            sys.exit("Not calibrated, so the game can't start.")
-    else:
-        print(f"Using saved calibration: {calibration_path}")
-        homography = compute_homography(corners)
-
-    print(f"Video: {source.name}. Model on {detector.device} at --imgsz {args.imgsz}.")
-    print(f"Detector confidence threshold: {args.conf}")
-    try:
-        person_detector = PersonDetector()
-        print(f"Person detector: {PERSON_MODEL} every {PERSON_EVERY_CHECKS} checks. "
-              "Shuttles in a person's hands are ignored.")
-    except Exception as error:  # e.g. no internet the first time, to download it
-        print(f"No person detector ({error}). Shuttles in hands won't be ignored.")
-        person_detector = None
-    GameApp(root, source, detector, homography, video_path=args.video,
-            calibration_path=calibration_path, max_out_m=args.max_out,
-            slide_radius_m=args.slide_radius, person_detector=person_detector).run()
+        run_services(sys.argv[1:])
+    finally:
+        server_log.terminate()
+        print("Stopping Redis and the phone scoreboard...")
+        docker_compose("down", "--volumes")
+        print("Stopped.")
 
 
 if __name__ == "__main__":
