@@ -29,7 +29,8 @@ SCORE_KEY = "badminton:score"
 
 REQUIRED_FIELDS = {
     "landing": {"side", "call", "distance_m", "time"},
-    "score": {"cause", "waiting_for_toss", "score", "server", "serving_side", "game_over", "winner", "toss"},
+    "score": {"cause", "waiting_for_toss", "score", "server", "serving_side", "game_over", "winner", "toss",
+              "replay"},
     "key": {"key", "sender"},
 }
 
@@ -49,13 +50,14 @@ def landing_winner(event):
     return rally_winner(Player[event["side"]], event["call"] == "IN")
 
 
-def score_event(game, cause, toss_message=None):
-    """cause: restore, toss, replay, landing, key, undo or new_game."""
+def score_event(game, cause, toss_message=None, replay=False):
+    """cause: restore, toss, replay, landing, key, undo or new_game.
+    replay is True in a replay, so the scoreboards show the REPLAY label."""
     if game is None:
         return {
             "type": "score", "cause": cause, "waiting_for_toss": True,
             "score": {"A": 0, "B": 0}, "server": None, "serving_side": None,
-            "game_over": False, "winner": None, "toss": None,
+            "game_over": False, "winner": None, "toss": None, "replay": replay,
         }
     winner = game.winner
     return {
@@ -68,6 +70,7 @@ def score_event(game, cause, toss_message=None):
         "game_over": winner is not None,
         "winner": None if winner is None else winner.name,
         "toss": toss_message_to_show(game, toss_message),
+        "replay": replay,
     }
 
 

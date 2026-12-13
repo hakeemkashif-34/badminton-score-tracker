@@ -26,7 +26,7 @@ from badminton_tracker.services.events import (
 )
 
 GAME_OVER_MESSAGE = "  Not counted: the game is over. Press N for a new game."
-REPLAY_MESSAGE = "Replay. Player A serves first."
+REPLAY_MESSAGE = "Player A serves first."  # the scoreboards show REPLAY above the scores
 
 
 class GameService:
@@ -132,7 +132,7 @@ class GameService:
 
     def changed(self, cause, speech=None):
         """Save the game, publish the score, update the scoreboard and say it."""
-        event = score_event(self.game, cause, self.toss_message)
+        event = score_event(self.game, cause, self.toss_message, self.replay)
         self.bus.save(GAME_KEY, game_state(self.game, self.toss_message, self.last_landing_id))
         self.bus.save(SCORE_KEY, event)
         self.bus.publish(SCORES, event)

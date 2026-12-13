@@ -66,6 +66,7 @@ class GameWindow:
         ]
         # V and L only exist in a game, so add them to the H controls panel, before Esc.
         self.scoreboard.controls[-1:-1] = GAME_CONTROLS
+        self.scoreboard.replay = replay  # the REPLAY label above the scores
         # Replace the scoreboard's own key handler.
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
         root.protocol("WM_DELETE_WINDOW", self.quit)
