@@ -67,25 +67,25 @@ def test_out_wide_of_player_a_half_goes_to_player_a(homography):
 # The contact point decides, not where it stopped
 
 
-def test_lands_in_then_slides_out_is_in(homography):
+def test_contact_in_and_stopped_out_is_called_out(homography):
     call = decide_rally(homography, (1300, 250), (1450, 250))
-
-    assert call.is_in
-    assert call.winner == Player.A
-
-
-def test_lands_out_then_slides_in_is_out(homography):
-    call = decide_rally(homography, (1380, 250), (1200, 250))
 
     assert not call.is_in
     assert call.winner == Player.B
 
 
-def test_half_comes_from_the_contact_point(homography):
+def test_contact_out_and_stopped_in_is_called_in(homography):
+    call = decide_rally(homography, (1380, 250), (1200, 250))
+
+    assert call.is_in
+    assert call.winner == Player.A
+
+
+def test_half_comes_from_where_it_stopped(homography):
     call = decide_rally(homography, (600, 250), (800, 250))
 
-    assert call.half == Player.A
-    assert call.winner == Player.B
+    assert call.half == Player.B
+    assert call.winner == Player.A
 
 
 # Line calls
@@ -123,18 +123,19 @@ def test_exactly_on_the_net_line_uses_the_half_where_it_stopped(homography):
     assert stopped_on_a.winner == Player.B
 
 
-def test_just_past_the_net_line_uses_the_contact_point(homography):
-    assert decide_rally(homography, (671, 250), (600, 250)).half == Player.B
-    assert decide_rally(homography, (669, 250), (700, 250)).half == Player.A
+def test_just_past_the_net_line_uses_where_it_stopped(homography):
+    assert decide_rally(homography, (671, 250), (600, 250)).half == Player.A
+    assert decide_rally(homography, (669, 250), (700, 250)).half == Player.B
 
 
 # Distance from the nearest line
 
 
-def test_distance_is_from_the_contact_point(homography):
+def test_distance_is_from_where_it_stopped(homography):
     call = decide_rally(homography, (1330, 250), (1200, 250))
 
-    assert call.distance_m == pytest.approx(0.1)
+    assert call.distance_m == pytest.approx(1.4)
+    assert call.contact_distance_m == pytest.approx(0.1)
 
 
 # One printed line per call
@@ -143,16 +144,16 @@ def test_distance_is_from_the_contact_point(homography):
 def test_describe_in_call(homography):
     call = decide_rally(homography, (1330, 250), (1330, 250))
 
-    assert describe_call(call) == "Rally to Player A: IN on Player B's half (contact: IN, 0.1 m inside; stopped: IN, 0.1 m inside; used: stopped, contact close by)."
+    assert describe_call(call) == "Rally to Player A: IN on Player B's half (stopped: IN, 0.1 m inside; contact, for information: IN, 0.1 m inside)."
 
 
 def test_describe_out_call(homography):
     call = decide_rally(homography, (1370, 250), (1370, 250))
 
-    assert describe_call(call) == "Rally to Player B: OUT on Player B's half (contact: OUT, 0.3 m outside; stopped: OUT, 0.3 m outside; used: stopped, contact close by)."
+    assert describe_call(call) == "Rally to Player B: OUT on Player B's half (stopped: OUT, 0.3 m outside; contact, for information: OUT, 0.3 m outside)."
 
 
 def test_describe_on_the_line(homography):
     call = decide_rally(homography, (1340, 250), (1340, 250))
 
-    assert describe_call(call) == "Rally to Player A: IN on Player B's half (contact: IN, 0.0 m inside; stopped: IN, 0.0 m inside; used: stopped, contact close by)."
+    assert describe_call(call) == "Rally to Player A: IN on Player B's half (stopped: IN, 0.0 m inside; contact, for information: IN, 0.0 m inside)."

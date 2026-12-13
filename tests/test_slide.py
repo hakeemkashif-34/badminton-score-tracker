@@ -39,7 +39,7 @@ def referee(homography):
     return after_air(AutoReferee(homography))
 
 
-def test_lands_in_and_slides_3_m_out_is_called_in(referee):
+def test_lands_in_and_slides_3_m_out_is_called_from_where_it_stopped(referee):
     # Touches down 0.4 m inside the back line, slides 20 px a frame to 3 m out.
     calls = []
     for i in range(19):
@@ -50,11 +50,11 @@ def test_lands_in_and_slides_3_m_out_is_called_in(referee):
 
     assert len(calls) == 1
     call = calls[0][1]
-    assert call.is_in is True
-    assert call.winner.name == "A"
-    assert call.distance_m == pytest.approx(0.4)
-    assert call.stop_is_in is False
-    assert call.stop_distance_m == pytest.approx(2.95)  # nearest edge of the box
+    assert call.is_in is False
+    assert call.winner.name == "B"
+    assert call.distance_m == pytest.approx(2.95)  # nearest edge of the box
+    assert call.contact_is_in is True  # still kept and printed, for information
+    assert call.contact_distance_m == pytest.approx(0.4)
 
 
 def test_contact_is_kept_when_the_slide_is_missed_for_under_1_second(referee):
@@ -65,7 +65,7 @@ def test_contact_is_kept_when_the_slide_is_missed_for_under_1_second(referee):
     calls = feed(referee, [shuttle_at(1640, 250)], 0.8, 1.5)
 
     assert len(calls) == 1
-    assert calls[0][1].is_in is True
+    assert calls[0][1].contact_is_in is True
     assert referee.last_landing.contact == (1300, 250)
 
 
@@ -110,10 +110,10 @@ def test_slide_radius_can_be_set(homography):
     assert referee.contact == (1000, 250)
 
 
-def test_call_line_shows_contact_and_stop(homography):
+def test_call_line_shows_stop_and_contact(homography):
     call = decide_rally(homography, (1290, 250), (1460, 250))
 
     assert describe_call(call) == (
-        "Rally to Player A: IN on Player B's half "
-        "(contact: IN, 0.5 m inside; stopped: OUT, 1.2 m outside; used: contact, slide)."
+        "Rally to Player B: OUT on Player B's half "
+        "(stopped: OUT, 1.2 m outside; contact, for information: IN, 0.5 m inside)."
     )

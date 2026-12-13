@@ -79,7 +79,7 @@ def test_player_a_wins_21_love():
     assert match.game.score_for(Player.B) == 0
     assert match.game.winner == Player.A
     assert len(match.calls) == 21
-    assert match.calls[0] == "Rally to Player A: IN on Player B's half (contact: IN, 2.5 m inside; stopped: IN, 2.5 m inside; used: stopped, contact close by)."
+    assert match.calls[0] == "Rally to Player A: IN on Player B's half (stopped: IN, 2.5 m inside; contact, for information: IN, 2.5 m inside)."
     assert match.spoken[-1] == "Game. Player A wins, 21, love."
 
 
@@ -99,8 +99,8 @@ def test_close_game_with_every_kind_of_call():
     assert match.game.score_for(Player.B) == 21
     assert match.game.winner == Player.B
     assert len(match.calls) == 40
-    assert "Rally to Player A: OUT on Player A's half (contact: OUT, 0.6 m outside; stopped: OUT, 0.6 m outside; used: stopped, contact close by)." in match.calls
-    assert "Rally to Player B: OUT on Player B's half (contact: OUT, 0.6 m outside; stopped: OUT, 0.6 m outside; used: stopped, contact close by)." in match.calls
+    assert "Rally to Player A: OUT on Player A's half (stopped: OUT, 0.6 m outside; contact, for information: OUT, 0.6 m outside)." in match.calls
+    assert "Rally to Player B: OUT on Player B's half (stopped: OUT, 0.6 m outside; contact, for information: OUT, 0.6 m outside)." in match.calls
     assert match.spoken[-1] == "Game. Player B wins, 21 to 19."
 
 
@@ -128,30 +128,30 @@ def test_shuttle_left_on_the_floor_scores_once():
     assert len(match.calls) == 1
 
 
-def test_lands_in_then_slides_out_is_called_in():
+def test_contact_in_and_stopped_out_is_called_out():
     match = FakeMatch()
 
     match.rally((1300, 250), slides_to=(1430, 250))  # stops 0.9 m out
 
-    assert match.calls == ["Rally to Player A: IN on Player B's half (contact: IN, 0.4 m inside; stopped: OUT, 0.8 m outside; used: contact, slide)."]  # stop box edge 0.85 m out
-    assert match.game.score_for(Player.A) == 1
+    assert match.calls == ["Rally to Player B: OUT on Player B's half (stopped: OUT, 0.8 m outside; contact, for information: IN, 0.4 m inside)."]  # stop box edge 0.85 m out
+    assert match.game.score_for(Player.B) == 1
 
 
-def test_lands_out_then_slides_in_is_called_out():
+def test_contact_out_and_stopped_in_is_called_in():
     match = FakeMatch()
 
     match.rally((1380, 250), slides_to=(1200, 250))
 
-    assert match.calls == ["Rally to Player B: OUT on Player B's half (contact: OUT, 0.3 m outside; stopped: IN, 1.4 m inside; used: contact, slide)."]  # nearest edge 0.35 m out
-    assert match.game.score_for(Player.B) == 1
+    assert match.calls == ["Rally to Player A: IN on Player B's half (stopped: IN, 1.4 m inside; contact, for information: OUT, 0.3 m outside)."]  # nearest edge 0.35 m out
+    assert match.game.score_for(Player.A) == 1
 
 
-def test_slides_across_the_net_uses_the_half_it_touched_first():
+def test_across_the_net_uses_the_half_it_stopped_on():
     match = FakeMatch()
 
-    match.rally((600, 250), slides_to=(800, 250))  # touched Player A's half
+    match.rally((600, 250), slides_to=(800, 250))  # stopped on Player B's half
 
-    assert match.game.score_for(Player.B) == 1
+    assert match.game.score_for(Player.A) == 1
 
 
 def test_still_for_1_second_scores():
