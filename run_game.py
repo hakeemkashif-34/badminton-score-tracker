@@ -7,8 +7,10 @@
 3. The detector service: camera, calibration and landing rules, with
    the options above
 
-Esc in either window stops everything. If the game service stops on its
-own, it is started again and picks up the same score from Redis.
+Esc in either window stops everything, and so does the end of a --video
+replay. A replay starts by itself with Player A serving: no coin toss.
+If the game service stops on its own, it is started again and picks up
+the same score from Redis.
 Needs Docker Desktop running.
 """
 
@@ -18,6 +20,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+from badminton_tracker.services.output import print_line_by_line
+
+print_line_by_line()
 
 FOLDER = Path(__file__).resolve().parent
 PYTHON = sys.executable
@@ -35,6 +41,12 @@ def local_network_address():
             return sock.getsockname()[0]
         except OSError:
             return ""
+
+
+def game_service_args(detector_args):
+    """A --video replay starts without a coin toss."""
+    is_replay = any(arg == "--video" or arg.startswith("--video=") for arg in detector_args)
+    return ["--replay"] if is_replay else []
 
 
 def docker_compose(*args, **kwargs):
@@ -57,7 +69,8 @@ def stop(process, wait_seconds=STOP_SECONDS):
 
 
 def run_services(detector_args):
-    game = start("run_game_service.py")
+    game_args = game_service_args(detector_args)
+    game = start("run_game_service.py", *game_args)
     game_started = time.monotonic()
     detector = start("run_detector.py", *detector_args)
     try:
@@ -69,7 +82,7 @@ def run_services(detector_args):
                     print("The game service stopped straight after starting, so everything stops.")
                     break
                 print("The game service stopped. Starting it again: it picks up the score from Redis.")
-                game = start("run_game_service.py")
+                game = start("run_game_service.py", *game_args)
                 game_started = time.monotonic()
             time.sleep(0.2)
     except KeyboardInterrupt:

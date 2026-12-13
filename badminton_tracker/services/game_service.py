@@ -4,6 +4,9 @@ It runs the rules engine, keeps the live game in Redis so a restart
 picks up the same score, and publishes a score event after every change.
 The bus is Redis (see bus.py) and the view is the Tkinter scoreboard and
 the voice (see game_window.py), so tests can use fakes for both.
+
+A live game starts with a coin toss (F). A replay starts straight away
+with Player A serving, so every replay of a video gives the same score.
 """
 
 import random
@@ -23,13 +26,15 @@ from badminton_tracker.services.events import (
 )
 
 GAME_OVER_MESSAGE = "  Not counted: the game is over. Press N for a new game."
+REPLAY_MESSAGE = "Replay. Player A serves first."
 
 
 class GameService:
-    def __init__(self, bus, view, rng=None):
+    def __init__(self, bus, view, rng=None, replay=False):
         self.bus = bus
         self.view = view
         self.rng = rng or random.Random()
+        self.replay = replay
         state = bus.load(GAME_KEY)
         self.game, self.toss_message = restore_game(state)
         # Carry on after the last landing read, or after the newest one on a first start.
@@ -41,7 +46,11 @@ class GameService:
         return self.game is None
 
     def start(self):
-        """Show and publish the game picked up from Redis, or the coin toss."""
+        """Show and publish the game picked up from Redis, or the coin toss.
+        A replay with no game to pick up starts playing straight away."""
+        if self.waiting_for_toss and self.replay:
+            self.start_replay()
+            return
         if self.waiting_for_toss:
             print(TOSS_PROMPT)
         else:
@@ -68,7 +77,7 @@ class GameService:
 
     def handle_key(self, key):
         """F, N, A, B and U. The window handles the rest."""
-        if key == "f" and self.waiting_for_toss:
+        if key == "f" and self.waiting_for_toss and not self.replay:
             self.flip_coin()
         elif key == "n":
             self.new_game()
@@ -86,8 +95,19 @@ class GameService:
         self.out_of_bounds = False
         self.changed("toss", text)
 
+    def start_replay(self):
+        """No coin toss: Player A serves first."""
+        print(REPLAY_MESSAGE)
+        self.game = SinglesGame(first_server=Player.A)
+        self.toss_message = REPLAY_MESSAGE
+        self.out_of_bounds = False
+        self.changed("replay", REPLAY_MESSAGE)
+
     def new_game(self):
-        """Back to the coin toss."""
+        """Back to the coin toss, or a fresh start in a replay."""
+        if self.replay:
+            self.start_replay()
+            return
         self.game = None
         self.toss_message = None
         self.out_of_bounds = False

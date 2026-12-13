@@ -51,12 +51,14 @@ def _request_resolution(capture):
 
 
 class VideoSource:
-    """Gives frames one at a time. A video file starts over at the end."""
+    """Gives frames one at a time. A video file starts over at the end,
+    unless loop is False."""
 
-    def __init__(self, capture, name, is_file):
+    def __init__(self, capture, name, is_file, loop=True):
         self.capture = capture
         self.name = name
         self.is_file = is_file
+        self.loop = loop
         self.frame_size = None
         self.fps = capture.get(cv2.CAP_PROP_FPS) or DEFAULT_FPS
         if not 1 <= self.fps <= 240:
@@ -77,11 +79,11 @@ class VideoSource:
         return source._start()
 
     @classmethod
-    def from_file(cls, path):
+    def from_file(cls, path, loop=True):
         capture = cv2.VideoCapture(str(path))
         if not capture.isOpened():
             raise RuntimeError(f"Can't open video file: {path}")
-        return cls(capture, str(path), is_file=True)._start()
+        return cls(capture, str(path), is_file=True, loop=loop)._start()
 
     def _start(self):
         frame = self.read()
@@ -95,18 +97,23 @@ class VideoSource:
 
         A video file is played at its own speed rather than as fast as
         possible (unless wait is False, when the caller keeps the time),
-        and starts over when it reaches the end.
+        and starts over when it reaches the end if loop is True, or gives
+        None if it is False.
         """
         if self.is_file and wait:
             self._wait_for_next_file_frame()
         ok, frame = self.capture.read()
-        if not ok and self.is_file:
-            self.capture.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        if not ok and self.is_file and self.loop:
+            self.rewind()
             ok, frame = self.capture.read()
         if not ok:
             return None
         self.frame_size = (frame.shape[1], frame.shape[0])
         return frame
+
+    def rewind(self):
+        """Back to the start of a video file."""
+        self.capture.set(cv2.CAP_PROP_POS_FRAMES, 0)
 
     def _wait_for_next_file_frame(self):
         now = time.monotonic()

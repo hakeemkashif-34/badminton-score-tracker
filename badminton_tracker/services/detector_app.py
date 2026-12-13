@@ -99,9 +99,10 @@ PERSON_GREY = (110, 110, 110)  # faint, so it doesn't get in the way
 
 
 def open_source(camera_index, video_path):
-    """The video file, the given camera, or the camera picked on screen."""
+    """The video file, the given camera, or the camera picked on screen.
+    A replay stops at the end of the video instead of starting over."""
     if video_path:
-        return VideoSource.from_file(video_path)
+        return VideoSource.from_file(video_path, loop=False)
     if camera_index is None:
         camera_index = find_iphone_camera()
     return VideoSource.from_camera(camera_index)
@@ -171,6 +172,9 @@ def calibrate(source, calibration_path):
     try:
         while True:
             frame = source.read()
+            if frame is None and source.is_file:
+                source.rewind()  # keep showing the video while the corners are clicked
+                frame = source.read()
             if frame is None:
                 return None
             image, view["scale"] = fit_to_window(frame)
@@ -427,7 +431,8 @@ class DetectorApp:
         for _ in range(count):
             frame = self.source.read(wait=False)
             if frame is None:
-                print(f"{self.source.name} stopped giving pictures.")
+                # The end of the replay: stop everything, the same as Esc.
+                print(f"End of {self.source.name}. Stopping.")
                 self.quit()
                 return False
             self.frame = frame

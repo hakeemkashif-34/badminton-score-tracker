@@ -1,7 +1,7 @@
 """The game service's window: the Tkinter scoreboard, the voice and the keys.
 
 Keys:
-    F    Flip the coin for the first server
+    F    Flip the coin for the first server (live games; a replay starts by itself)
     A    Player A's point
     B    Player B's point
     U    Undo the last point
@@ -52,8 +52,8 @@ class ScoreboardView:
 
 
 class GameWindow:
-    def __init__(self, root, bus):
-        """bus is a RedisBus subscribed to the key channel."""
+    def __init__(self, root, bus, replay=False):
+        """bus is a RedisBus subscribed to the key channel. A replay has no coin toss."""
         self.root = root
         self.bus = bus
         self.running = True
@@ -70,7 +70,7 @@ class GameWindow:
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
         root.protocol("WM_DELETE_WINDOW", self.quit)
 
-        self.service = GameService(bus, ScoreboardView(self.scoreboard), random.Random())
+        self.service = GameService(bus, ScoreboardView(self.scoreboard), random.Random(), replay)
 
     def split_place(self):
         """The right third of the screen, between the menu bar and the Dock."""

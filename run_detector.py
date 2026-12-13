@@ -24,6 +24,9 @@ from badminton_tracker.referee.file_names import calibration_file_for
 from badminton_tracker.services.bus import NO_REDIS_MESSAGE, RedisBus
 from badminton_tracker.services.detector_app import DetectorApp, calibrate, open_source
 from badminton_tracker.services.events import KEYS, SCORES
+from badminton_tracker.services.output import print_line_by_line
+
+print_line_by_line()
 
 DEFAULT_IMAGE_SIZE = 960
 

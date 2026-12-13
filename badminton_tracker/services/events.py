@@ -50,7 +50,7 @@ def landing_winner(event):
 
 
 def score_event(game, cause, toss_message=None):
-    """cause: restore, toss, landing, key, undo or new_game."""
+    """cause: restore, toss, replay, landing, key, undo or new_game."""
     if game is None:
         return {
             "type": "score", "cause": cause, "waiting_for_toss": True,
