@@ -74,7 +74,7 @@ def test_score_event_before_the_coin_toss():
     assert event == {
         "type": "score", "cause": "new_game", "waiting_for_toss": True,
         "score": {"A": 0, "B": 0}, "server": None, "serving_side": None,
-        "game_over": False, "winner": None, "toss": None,
+        "game_over": False, "winner": None, "toss": None, "replay": False,
     }
 
 
@@ -174,3 +174,21 @@ def test_restored_game_can_still_undo():
 
     assert restored.scores == {Player.A: 0, Player.B: 0}
     assert restored.server == Player.A
+
+
+def test_live_score_event_is_not_a_replay():
+    assert score_event(SinglesGame(first_server=Player.A), "toss")["replay"] is False
+
+
+def test_replay_score_event_says_it_is_a_replay():
+    event = score_event(SinglesGame(first_server=Player.A), "replay", "Player A serves first.", replay=True)
+
+    assert event["replay"] is True
+
+
+def test_decode_rejects_a_score_without_the_replay_field():
+    event = score_event(None, "new_game")
+    del event["replay"]
+
+    with pytest.raises(ValueError):
+        decode(encode(event))

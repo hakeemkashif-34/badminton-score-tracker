@@ -202,6 +202,8 @@ def test_replay_scores_landings_without_a_coin_toss(redis_client):
     first = received(listener, 1)[0]
     assert first["cause"] == "replay"
     assert first["server"] == "A"
+    assert first["replay"] is True
+    assert first["toss"] == "Player A serves first."
     assert service.game.scores == {Player.A: 1, Player.B: 0}
 
 def free_port():
@@ -248,6 +250,7 @@ def test_phone_gets_the_score_over_a_websocket(scoreboard_server):
         assert latest["cause"] == "toss"
         assert latest["server"] == "B"
         assert latest["serving_side"] == "right"
+        assert latest["replay"] is False  # a live game: no REPLAY label
 
         detector = FakeDetector(RedisBus([], REDIS_URL))
         pump = Pump(service)

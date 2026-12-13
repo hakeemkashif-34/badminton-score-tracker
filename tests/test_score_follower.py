@@ -95,8 +95,8 @@ def test_replay_starts_play_without_a_toss():
     referee = FakeReferee()
     follower = ScoreFollower(referee)
 
-    text = follower.on_score(score_event(game_with_points(), "replay", "Replay. Player A serves first."), 0.0)
+    text = follower.on_score(score_event(game_with_points(), "replay", "Player A serves first.", replay=True), 0.0)
 
     assert follower.waiting_for_toss is False
     assert referee.resets == 1
-    assert text == "Replay. Player A serves first."
+    assert text == "Player A serves first."

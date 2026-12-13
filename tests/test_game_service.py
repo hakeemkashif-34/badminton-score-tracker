@@ -376,7 +376,8 @@ def test_replay_starts_without_f_and_player_a_serves_first():
     assert event["cause"] == "replay"
     assert event["waiting_for_toss"] is False
     assert event["server"] == "A"
-    assert view.spoken == ["Replay. Player A serves first."]
+    assert view.spoken == ["Player A serves first."]
+    assert event["toss"] == "Player A serves first."  # the message box
 
 
 def test_replay_scores_landings_straight_away():
@@ -434,3 +435,32 @@ def test_live_game_still_waits_for_the_coin_toss():
     service.start()
 
     assert service.game is None
+
+
+# ----- The REPLAY label -----
+
+def test_replay_score_events_show_the_replay_label():
+    service, bus, view = replay_service()
+    service.on_landing(landing("B"))
+    service.handle_key("u")
+    service.handle_key("n")
+
+    assert all(event["replay"] is True for event in bus.scores())
+
+
+def test_live_game_score_events_show_no_label():
+    service, bus, view = started_service()
+    service.on_landing(landing("B"))
+    service.handle_key("n")
+
+    assert all(event["replay"] is False for event in bus.scores())
+
+
+def test_restarted_replay_still_shows_the_label():
+    service, bus, view = replay_service()
+    service.on_landing(landing("B"))
+
+    restarted = GameService(FakeBus(bus.saved), FakeView(), random.Random(0), replay=True)
+    restarted.start()
+
+    assert restarted.bus.scores()[-1]["replay"] is True
