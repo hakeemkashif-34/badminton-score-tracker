@@ -30,8 +30,10 @@ REPLAY_MESSAGE = "Player A serves first."  # the scoreboards show REPLAY above t
 
 
 class GameService:
-    def __init__(self, bus, view, rng=None, replay=False):
+    def __init__(self, bus, view, rng=None, replay=False, metrics=None):
+        """metrics is a GameMetrics for the dashboard, or None."""
         self.bus = bus
+        self.metrics = metrics
         self.view = view
         self.rng = rng or random.Random()
         self.replay = replay
@@ -68,6 +70,8 @@ class GameService:
     def on_landing(self, event, entry_id=None):
         if entry_id is not None:
             self.last_landing_id = entry_id  # saved with the next change
+        if self.metrics is not None:
+            self.metrics.call(event["call"], event.get("stop_to_call_s"))
         if self.waiting_for_toss:
             return
         if self.game.is_game_over:

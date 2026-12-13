@@ -53,7 +53,7 @@ class ScoreboardView:
 
 
 class GameWindow:
-    def __init__(self, root, bus, replay=False):
+    def __init__(self, root, bus, replay=False, metrics=None):
         """bus is a RedisBus subscribed to the key channel. A replay has no coin toss."""
         self.root = root
         self.bus = bus
@@ -72,7 +72,8 @@ class GameWindow:
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
         root.protocol("WM_DELETE_WINDOW", self.quit)
 
-        self.service = GameService(bus, ScoreboardView(self.scoreboard), random.Random(), replay)
+        self.service = GameService(bus, ScoreboardView(self.scoreboard), random.Random(), replay,
+                                   metrics=metrics)
 
     def split_place(self):
         """The right third of the screen, between the menu bar and the Dock."""

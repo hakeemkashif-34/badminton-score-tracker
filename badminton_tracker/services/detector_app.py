@@ -199,9 +199,11 @@ def calibrate(source, calibration_path):
 class DetectorApp:
     def __init__(self, root, source, detector, homography, bus, video_path=None, calibration_path=None,
                  max_out_m=MAX_OUTSIDE_COURT_M, slide_radius_m=SLIDE_RADIUS_M,
-                 person_detector=None):
-        """bus is a RedisBus subscribed to the score and key channels."""
+                 person_detector=None, metrics=None):
+        """bus is a RedisBus subscribed to the score and key channels.
+        metrics is a DetectorMetrics for the dashboard, or None."""
         self.root = root
+        self.metrics = metrics
         self.bus = bus
         self.window = window_title(video_path)  # the camera window's name and title
         self.source = source
@@ -444,12 +446,17 @@ class DetectorApp:
         """Detect, score, and look back for the contact point on a new landing."""
         if self.person_detector is not None and self.person_schedule.due():
             self.people = self.person_detector.detect(self.frame)
-        self.detections, ignored_m = self.referee.split_by_court(self.detector.detect(self.frame))
+        found = self.detector.detect(self.frame)
+        self.detections, ignored_m = self.referee.split_by_court(found)
         if ignored_m is not None and self.ignored_throttle.ready(time.monotonic()):
             print(ignored_message(ignored_m, self.referee.max_out_m))
+        near_court = len(self.detections)
         self.detections, in_hands = split_by_people(self.detections, self.people)
         if in_hands and self.hands_throttle.ready(time.monotonic()):
             print(HANDS_MESSAGE)
+        if self.metrics is not None:
+            self.metrics.frame(found=len(self.detections), too_far_outside=len(found) - near_court,
+                               in_hands=near_court - len(self.detections))
         self.count_detection()
 
         def look_back(t):
@@ -491,6 +498,8 @@ class DetectorApp:
         seconds = now - self.rate_started
         if seconds >= RATE_PRINT_SECONDS:
             rate = detection_rate(self.rate_frames, seconds)
+            if self.metrics is not None:
+                self.metrics.frames_per_second(rate)
             line = f"Detector: {rate:.1f} frames per second"
             if self.source.is_file and rate < self.source.fps - 0.5:
                 line += f" (the video is {self.source.fps:.0f}, so the rest are skipped)"
@@ -547,9 +556,9 @@ class DetectorApp:
         picture = self.save_call_picture(call)
         print(f"{describe_call(call)} Saved {picture}")
         landing = self.referee.last_landing
-        print("  " + describe_timings(landing.time - landing.stopped_at, self.look_back_seconds,
-                                      self.clock_now() - landing.stopped_at))
-        self.bus.add_landing(landing_event(call, landing.time))
+        stop_to_call_s = self.clock_now() - landing.stopped_at
+        print("  " + describe_timings(landing.time - landing.stopped_at, self.look_back_seconds, stop_to_call_s))
+        self.bus.add_landing(landing_event(call, landing.time, stop_to_call_s))
 
     def current_window_size(self):
         """The camera window's picture area in points, after any dragging."""

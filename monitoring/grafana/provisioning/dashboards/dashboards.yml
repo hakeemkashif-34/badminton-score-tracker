@@ -1,0 +1,11 @@
+# Grafana loads every dashboard saved in monitoring/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: badminton
+    folder: ""
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

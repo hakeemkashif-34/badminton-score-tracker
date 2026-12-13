@@ -16,6 +16,7 @@ import redis
 
 from badminton_tracker.court.calibration import load_calibration
 from badminton_tracker.court.geometry import compute_homography
+from badminton_tracker.monitoring.metrics import DETECTOR_METRICS_PORT, DetectorMetrics, serve_metrics
 from badminton_tracker.detector.detector import MODEL_PATH, ShuttleDetector
 from badminton_tracker.detector.person_detector import PERSON_MODEL, PersonDetector
 from badminton_tracker.referee.person_filter import PERSON_EVERY_CHECKS
@@ -85,9 +86,12 @@ def main():
     except Exception as error:  # e.g. no internet the first time, to download it
         print(f"No person detector ({error}). Shuttles in hands won't be ignored.")
         person_detector = None
+    metrics = DetectorMetrics()
+    serve_metrics(metrics.registry, DETECTOR_METRICS_PORT)  # for the dashboard
     app = DetectorApp(root, source, detector, homography, bus, video_path=args.video,
                       calibration_path=calibration_path, max_out_m=args.max_out,
-                      slide_radius_m=args.slide_radius, person_detector=person_detector)
+                      slide_radius_m=args.slide_radius, person_detector=person_detector,
+                      metrics=metrics)
 
     def stop(signum, frame):
         app.stop_requested = True  # quit at the next tick, so the recording is finished properly

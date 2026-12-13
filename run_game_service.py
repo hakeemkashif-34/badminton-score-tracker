@@ -16,6 +16,7 @@ import tkinter as tk
 
 import redis
 
+from badminton_tracker.monitoring.metrics import GAME_METRICS_PORT, GameMetrics, serve_metrics
 from badminton_tracker.services.bus import NO_REDIS_MESSAGE, RedisBus
 from badminton_tracker.services.events import KEYS
 from badminton_tracker.services.game_window import GameWindow
@@ -33,7 +34,9 @@ def main():
         bus = RedisBus([KEYS])
     except redis.ConnectionError:
         sys.exit(NO_REDIS_MESSAGE)
-    window = GameWindow(tk.Tk(), bus, replay=args.replay)
+    metrics = GameMetrics()
+    serve_metrics(metrics.registry, GAME_METRICS_PORT)  # for the dashboard
+    window = GameWindow(tk.Tk(), bus, replay=args.replay, metrics=metrics)
 
     def stop(signum, frame):
         window.stop_requested = True  # Ctrl+C: quit at the next poll

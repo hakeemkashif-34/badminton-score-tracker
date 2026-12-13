@@ -35,15 +35,20 @@ REQUIRED_FIELDS = {
 }
 
 
-def landing_event(call, time):
-    """call is a RallyCall. time is the frame time in seconds."""
-    return {
+def landing_event(call, time, stop_to_call_s=None):
+    """call is a RallyCall. time is the frame time in seconds.
+    stop_to_call_s, from the shuttle stopping to the call, is only for the
+    dashboard and is left out if not given. It never changes the score."""
+    event = {
         "type": "landing",
         "side": call.half.name,
         "call": "IN" if call.is_in else "OUT",
         "distance_m": call.distance_m,
         "time": time,
     }
+    if stop_to_call_s is not None:
+        event["stop_to_call_s"] = stop_to_call_s
+    return event
 
 
 def landing_winner(event):
