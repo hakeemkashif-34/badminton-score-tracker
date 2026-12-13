@@ -67,6 +67,7 @@ from badminton_tracker.referee.auto_referee import (
 from badminton_tracker.referee.coin_toss import TOSS_PROMPT, describe_toss, flip_coin
 from badminton_tracker.referee.file_names import call_picture_path, recording_paths
 from badminton_tracker.referee.frame_history import FrameHistory
+from badminton_tracker.referee.game_keys import GAME_CONTROLS, lines_to_draw
 from badminton_tracker.referee.person_filter import HANDS_MESSAGE, PersonSchedule, split_by_people
 from badminton_tracker.referee.playback import PlaybackClock, detection_rate
 from badminton_tracker.referee.rally import describe_call
@@ -208,6 +209,7 @@ class GameApp:
         self.person_schedule = PersonSchedule()
         self.people = []
         self.hands_throttle = Throttle()
+        self.court_lines_shown = True  # L hides them
         self.look_back_seconds = 0.0
         self.court_lines_px = court_lines_in_pixels(homography)
         self.frames_read = 0
@@ -240,8 +242,8 @@ class GameApp:
         self.scoreboard.waiting_message = [
             ("Press ", theme.TEXT), ("F", theme.KEY_HIGHLIGHT), (" to flip a coin", theme.TEXT),
         ]
-        # V only exists here, so add it to the H controls panel, before Esc.
-        self.scoreboard.controls.insert(-1, ("V", "Split / full-screen score", theme.TEXT))
+        # V and L only exist here, so add them to the H controls panel, before Esc.
+        self.scoreboard.controls[-1:-1] = GAME_CONTROLS
         # Replace the scoreboard's own key handler, so keys typed in either window do the same.
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))
         root.protocol("WM_DELETE_WINDOW", self.quit)
@@ -296,6 +298,8 @@ class GameApp:
             self.new_game()
         elif key == "v":
             self.toggle_full_screen()
+        elif key == "l":
+            self.court_lines_shown = not self.court_lines_shown
         elif key in ("a", "b") and not self.waiting_for_toss:
             points_before = len(self.scoreboard.game.history)
             self.scoreboard.handle_key(key)
@@ -566,7 +570,7 @@ class GameApp:
         fit = fit_for_window((frame.shape[1], frame.shape[0]), self.current_window_size(), PIXELS_PER_POINT)
         image = render_fit(frame, fit)
         ui = fit.ui_scale
-        self.draw_overlay(image, fit, detections)
+        self.draw_overlay(image, fit, detections, self.court_lines_shown)
         if self.reconnector is not None:
             label(image, RECONNECTING_MESSAGE, (round(10 * ui), round(10 * ui)), size=TEXT_SIZE,
                   colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
@@ -580,14 +584,14 @@ class GameApp:
                       colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
         cv2.imshow(self.window, image)
 
-    def draw_overlay(self, image, fit, detections):
+    def draw_overlay(self, image, fit, detections, court_lines_shown=True):
         """Faint person boxes, court lines, contact dot, detection box with its
         confidence, and the countdown."""
         ui = fit.ui_scale
         for person in self.people:
             cv2.rectangle(image, fit.to_canvas((person.x1, person.y1)),
                           fit.to_canvas((person.x2, person.y2)), PERSON_GREY, screen_px(1, fit))
-        for start, end in self.court_lines_px:
+        for start, end in lines_to_draw(self.court_lines_px, court_lines_shown):
             cv2.line(image, fit.to_canvas(start), fit.to_canvas(end), GREEN,
                      screen_px(COURT_LINE_SCREEN_PX, fit), cv2.LINE_AA)
 
