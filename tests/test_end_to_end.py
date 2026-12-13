@@ -26,12 +26,14 @@ from badminton_tracker.rules.singles_game import Player
 from badminton_tracker.services.bus import RedisBus
 from badminton_tracker.services.events import (
     GAME_KEY,
+    KEYS,
     LANDINGS,
     SCORE_KEY,
     SCORES,
     decode,
     landing_event,
 )
+from badminton_tracker.scoreboard.announcer import build_rally_call
 from badminton_tracker.services.game_service import GameService
 from test_fake_game import IN_ON_A, IN_ON_B, OUT_PAST_A, OUT_PAST_B, FakeMatch
 from test_game_service import FakeView
@@ -53,9 +55,22 @@ def redis_client():
         client.ping()
     except redis.ConnectionError:
         pytest.skip("Redis isn't running on localhost:6379. Start it with: docker compose up -d redis")
-    client.delete(GAME_KEY, SCORE_KEY)
+    client.delete(GAME_KEY, SCORE_KEY, LANDINGS)
     yield client
-    client.delete(GAME_KEY, SCORE_KEY)
+    client.delete(GAME_KEY, SCORE_KEY, LANDINGS)
+
+
+class OneProcessMatch(FakeMatch):
+    """How run_game scored before the split: the call straight into the game,
+    said with "Out of bounds" first when it was OUT."""
+
+    def frame(self, detections):
+        call = self.referee.update(detections, self.time)
+        self.time += 1 / 30
+        if call is not None:
+            self.calls.append(describe_call(call))
+            self.game.record_rally_won_by(call.winner)
+            self.spoken.append(build_rally_call(self.game, not call.is_in))
 
 
 class FakeDetector(FakeMatch):
@@ -69,15 +84,14 @@ class FakeDetector(FakeMatch):
         call = self.referee.update(detections, self.time)
         if call is not None:
             self.calls.append(describe_call(call))
-            self.bus.publish(LANDINGS, landing_event(call, self.time))
+            self.bus.add_landing(landing_event(call, self.time))
         self.time += 1 / 30
 
 
 class Pump:
-    """Hands the game service its waiting events, like its window does."""
+    """Has the game service read the landing stream, like its window does."""
 
-    def __init__(self, bus, service):
-        self.bus = bus
+    def __init__(self, service):
         self.service = service
         self.landings = 0
 
@@ -85,9 +99,7 @@ class Pump:
         deadline = time.monotonic() + timeout
         while self.landings < landings:
             assert time.monotonic() < deadline, "the game service never got the landing"
-            for _channel, event in self.bus.messages():
-                self.service.on_event(event)
-                self.landings += event["type"] == "landing"
+            self.landings += self.service.read_landings()
             time.sleep(0.002)
 
 
@@ -108,19 +120,19 @@ def play_whole_game(detector, pump):
 
 def test_whole_game_through_redis_gives_the_same_calls_and_score(redis_client):
     # Before the split: one process, the referee scoring the game directly.
-    direct = FakeMatch(first_server=Player.B)
+    direct = OneProcessMatch(first_server=Player.B)
     for spot in RALLIES:
         direct.rally(spot)
 
     listener = RedisBus([SCORES], REDIS_URL)
-    game_bus = RedisBus([LANDINGS], REDIS_URL)
+    game_bus = RedisBus([KEYS], REDIS_URL)
     view = FakeView()
     service = GameService(game_bus, view, random.Random(TAILS_SEED))
     service.start()
     service.handle_key("f")
     detector = FakeDetector(RedisBus([], REDIS_URL))
 
-    play_whole_game(detector, Pump(game_bus, service))
+    play_whole_game(detector, Pump(service))
 
     assert detector.calls == direct.calls
     assert view.spoken[1:] == direct.spoken  # after "Tails. Player B serves first."
@@ -136,18 +148,18 @@ def test_whole_game_through_redis_gives_the_same_calls_and_score(redis_client):
 
 
 def test_restarted_game_service_picks_up_the_score_from_redis(redis_client):
-    game_bus = RedisBus([LANDINGS], REDIS_URL)
+    game_bus = RedisBus([KEYS], REDIS_URL)
     service = GameService(game_bus, FakeView(), random.Random(TAILS_SEED))
     service.start()
     service.handle_key("f")
     detector = FakeDetector(RedisBus([], REDIS_URL))
-    pump = Pump(game_bus, service)
+    pump = Pump(service)
     for spot in (IN_ON_B, IN_ON_B, IN_ON_A):
         detector.rally(spot)
         pump.until(len(detector.calls))
     game_bus.close()
 
-    restarted_bus = RedisBus([LANDINGS], REDIS_URL)
+    restarted_bus = RedisBus([KEYS], REDIS_URL)
     restarted = GameService(restarted_bus, FakeView(), random.Random(7))
     restarted.start()
     assert restarted.game.scores == {Player.A: 2, Player.B: 1}
@@ -155,8 +167,26 @@ def test_restarted_game_service_picks_up_the_score_from_redis(redis_client):
 
     # And it keeps scoring new landings.
     detector.rally(IN_ON_B)
-    Pump(restarted_bus, restarted).until(1)
+    Pump(restarted).until(1)
     assert restarted.game.scores == {Player.A: 3, Player.B: 1}
+
+
+def test_landing_while_the_game_service_is_stopped_is_scored_after_the_restart(redis_client):
+    game_bus = RedisBus([KEYS], REDIS_URL)
+    service = GameService(game_bus, FakeView(), random.Random(TAILS_SEED))
+    service.start()
+    service.handle_key("f")
+    detector = FakeDetector(RedisBus([], REDIS_URL))
+    detector.rally(IN_ON_B)
+    Pump(service).until(1)
+    game_bus.close()
+
+    detector.rally(IN_ON_A)  # nobody is reading the landings now
+
+    restarted = GameService(RedisBus([KEYS], REDIS_URL), FakeView(), random.Random(7))
+    restarted.start()
+    Pump(restarted).until(1)
+    assert restarted.game.scores == {Player.A: 1, Player.B: 1}
 
 
 def free_port():
@@ -192,7 +222,7 @@ def test_phone_gets_the_score_over_a_websocket(scoreboard_server):
     port, first_line = scoreboard_server
     assert f"http://192.0.2.10:{port}" in first_line
 
-    game_bus = RedisBus([LANDINGS], REDIS_URL)
+    game_bus = RedisBus([KEYS], REDIS_URL)
     service = GameService(game_bus, FakeView(), random.Random(TAILS_SEED))
     service.start()
     service.handle_key("f")
@@ -205,7 +235,7 @@ def test_phone_gets_the_score_over_a_websocket(scoreboard_server):
         assert latest["serving_side"] == "right"
 
         detector = FakeDetector(RedisBus([], REDIS_URL))
-        pump = Pump(game_bus, service)
+        pump = Pump(service)
         detector.rally(IN_ON_B)
         pump.until(1)
         event = decode(phone.receive())

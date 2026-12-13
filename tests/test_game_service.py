@@ -12,9 +12,23 @@ from badminton_tracker.services.game_service import GameService
 
 
 class FakeBus:
-    def __init__(self, saved=None):
+    def __init__(self, saved=None, landings=None):
         self.saved = dict(saved or {})
         self.published = []
+        self.landings = list(landings or [])  # (id, event), like the Redis stream
+
+    def add_landing(self, event):
+        entry_id = f"{len(self.landings) + 1}-0"
+        self.landings.append((entry_id, event))
+        return entry_id
+
+    def landings_after(self, last_id):
+        ids = [entry_id for entry_id, _ in self.landings]
+        start = ids.index(last_id) + 1 if last_id in ids else 0
+        return self.landings[start:]
+
+    def last_landing_id(self):
+        return self.landings[-1][0] if self.landings else "0-0"
 
     def publish(self, channel, event):
         self.published.append((channel, event))
@@ -282,3 +296,62 @@ def test_restart_shows_the_score_on_the_scoreboard():
 
     game, out_of_bounds, toss = new_view.shown[-1]
     assert game.score_for(Player.A) == 1
+
+
+# ----- Landings from the Redis stream -----
+
+def test_reads_new_landings_from_the_stream():
+    service, bus, view = started_service()
+    bus.add_landing(landing("B"))
+    bus.add_landing(landing("B"))
+
+    assert service.read_landings() == 2
+    assert service.game.score_for(Player.A) == 2
+    assert service.read_landings() == 0  # each landing is read once
+
+
+def test_the_last_landing_read_is_saved_with_the_game():
+    service, bus, view = started_service()
+    entry_id = bus.add_landing(landing("A"))
+
+    service.read_landings()
+
+    assert bus.saved[GAME_KEY]["last_landing"] == entry_id
+
+
+def test_restart_scores_landings_made_while_it_was_stopped():
+    service, bus, view = started_service()
+    bus.add_landing(landing("B"))
+    service.read_landings()
+    bus.add_landing(landing("A"))  # while the game service is stopped
+
+    restarted = GameService(FakeBus(bus.saved, bus.landings), FakeView(), random.Random(5))
+    restarted.start()
+    restarted.read_landings()
+
+    assert restarted.game.scores == {Player.A: 1, Player.B: 1}
+
+
+def test_first_start_skips_landings_from_before_it():
+    bus = FakeBus(landings=[("1-0", landing("B")), ("2-0", landing("B"))])
+    service = GameService(bus, FakeView(), random.Random(1))
+    service.start()
+    service.handle_key("f")
+
+    assert service.read_landings() == 0
+    assert service.game.score_for(Player.A) == 0
+
+
+def test_landing_before_the_toss_is_not_scored_after_a_restart():
+    bus = FakeBus()
+    service = GameService(bus, FakeView(), random.Random(1))
+    service.start()
+    bus.add_landing(landing("B"))
+    service.read_landings()  # ignored: no toss yet
+    service.handle_key("f")
+
+    restarted = GameService(FakeBus(bus.saved, bus.landings), FakeView(), random.Random(5))
+    restarted.start()
+
+    assert restarted.read_landings() == 0
+    assert restarted.game.score_for(Player.A) == 0
