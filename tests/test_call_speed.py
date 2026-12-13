@@ -107,10 +107,11 @@ def test_still_second_counts_from_when_it_stopped_not_from_confirmation(referee)
 
 
 def test_landing_waits_for_the_contact_to_be_confirmed(referee):
-    # A slow detector: a bounce seen 6 m away at 0, then the shuttle lies
-    # still from 0.4. The bounce is forgotten at 2.0, the new contact at 2.4
-    # is confirmed at 3.2, and only then is the call made.
+    # A slow detector: a bounce touches down 6 m away (seen at 0 and 0.2),
+    # then the shuttle lies still from 0.4. The bounce is forgotten at 2.0,
+    # the new contact at 2.4 is confirmed at 3.2, and only then is the call made.
     referee.update([shuttle_at(400, 250)], 0.0)
+    referee.update([shuttle_at(400, 250)], 0.2)
     calls = []
     for i in range(1, 10):
         t = round(i * 0.4, 1)

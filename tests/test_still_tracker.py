@@ -46,6 +46,12 @@ def slide(tracker, start_spot, end_spot, start, seconds, fps=FPS):
     return landings
 
 
+def touch_down(tracker, spot, start):
+    """Seen twice at spot, just before start: not moving down, so touched down."""
+    for i in (2, 1):
+        tracker.update([shuttle_at(*spot)], start - i / FPS)
+
+
 # Floor point
 
 
@@ -137,6 +143,7 @@ def test_uneven_gaps_between_frames():
 def test_contact_is_where_it_first_appeared_not_where_it_stopped():
     tracker = StillShuttleTracker()
 
+    touch_down(tracker, (500, 300), 0.0)
     slide(tracker, (500, 300), (800, 320), 0.0, 0.5)
     landings = feed(tracker, [shuttle_at(800, 320)], 0.5, 2.0)
 
@@ -148,6 +155,7 @@ def test_contact_is_where_it_first_appeared_not_where_it_stopped():
 def test_contact_is_kept_while_it_slides_and_bounces():
     tracker = StillShuttleTracker()
 
+    touch_down(tracker, (500, 300), 0.0)
     slide(tracker, (500, 300), (600, 300), 0.0, 0.3)
     slide(tracker, (600, 300), (560, 360), 0.3, 0.3)
 
@@ -169,6 +177,7 @@ def test_new_contact_after_the_last_landing_was_scored():
 
     feed(tracker, [shuttle_at(500, 300)], 0.0, 2.0)
     feed(tracker, [], 2.0, 1.2)  # picked up
+    touch_down(tracker, (200, 400), 3.2)
     slide(tracker, (200, 400), (260, 400), 3.2, 0.3)
     landings = feed(tracker, [shuttle_at(260, 400)], 3.5, 2.0)
 
@@ -178,6 +187,7 @@ def test_new_contact_after_the_last_landing_was_scored():
 def test_contact_stays_on_screen_while_the_scored_shuttle_lies_there():
     tracker = StillShuttleTracker()
 
+    touch_down(tracker, (500, 300), 0.0)
     slide(tracker, (500, 300), (540, 300), 0.0, 0.3)
     feed(tracker, [shuttle_at(540, 300)], 0.3, 3.0)
 

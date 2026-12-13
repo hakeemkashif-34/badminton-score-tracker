@@ -50,8 +50,10 @@ class FakeMatch:
         # In the air for 1 second: the detector only sees shuttles on the floor.
         for _ in range(FPS):
             self.frame([])
-        # Touches the floor, then slides 20 px a frame to where it stops.
+        # Touches the floor (seen there twice, so it has stopped falling),
+        # then slides 20 px a frame to where it stops.
         x, y = landing_spot
+        self.frame([shuttle_at(x, y)])
         if slides_to is not None:
             end_x, end_y = slides_to
             steps = max(1, round(max(abs(end_x - x), abs(end_y - y)) / 20))
@@ -139,7 +141,7 @@ def test_lands_out_then_slides_in_is_called_out():
 
     match.rally((1380, 250), slides_to=(1200, 250))
 
-    assert match.calls == ["Rally to Player B: OUT on Player B's half (contact: OUT, 0.4 m outside; stopped: IN, 1.4 m inside)."]
+    assert match.calls == ["Rally to Player B: OUT on Player B's half (contact: OUT, 0.3 m outside; stopped: IN, 1.4 m inside)."]  # nearest edge 0.35 m out
     assert match.game.score_for(Player.B) == 1
 
 
@@ -181,6 +183,7 @@ def test_contact_point_is_shown_while_the_shuttle_slides():
     referee = AutoReferee(compute_homography(FLAT_CORNERS_PX))
 
     referee.update([shuttle_at(1300, 250)], 0.0)
+    referee.update([shuttle_at(1300, 250)], 0.05)  # touchdown
     referee.update([shuttle_at(1320, 250)], 0.1)
     referee.update([shuttle_at(1340, 250)], 0.2)  # seen again twice, so confirmed
 

@@ -75,18 +75,19 @@ def test_look_back_finds_an_earlier_contact_point(referee):
         asked.append(time)
         return iter(earlier)
 
-    for i in range(3):
+    for i in range(4):  # touches down on the 2nd sighting, confirmed on the 4th
         referee.update([shuttle_at(1000, 250)], 1.0 + i / FPS, earlier_detections)
 
-    assert referee.contact == (980, 250)
-    assert asked == [1.0]  # once per landing
+    # 980 can't pass the touchdown test: the frame before it has no shuttle.
+    assert referee.contact == (990, 250)
+    assert asked == [1.0 + 1 / FPS]  # once per landing
 
 
 def test_look_back_ignores_a_box_outside_a_1_m_slide_radius():
     referee = AutoReferee(compute_homography(FLAT_CORNERS_PX), slide_radius_m=1.0)
-    earlier = [[shuttle_at(850, 250, 0.3)]]  # 1.5 m from the first detection
+    earlier = [[shuttle_at(850, 250, 0.3)], [shuttle_at(850, 250, 0.3)]]  # 1.5 m away
 
-    for i in range(3):
+    for i in range(4):
         referee.update([shuttle_at(1000, 250)], 1.0 + i / FPS, lambda time: iter(earlier))
 
     assert referee.contact == (1000, 250)
@@ -125,9 +126,10 @@ def test_detection_seen_in_only_1_of_the_next_5_frames_is_not_saved(referee):
 
 def test_detection_seen_in_2_of_the_next_5_frames_is_saved(referee):
     referee.update([shuttle_at(1000, 250)], 0.0)
-    referee.update([], 1 / FPS)
-    referee.update([shuttle_at(1003, 252)], 2 / FPS)
+    referee.update([shuttle_at(1000, 250)], 1 / FPS)  # touchdown
+    referee.update([], 2 / FPS)
     referee.update([shuttle_at(1003, 252)], 3 / FPS)
+    referee.update([shuttle_at(1003, 252)], 4 / FPS)
 
     assert referee.contact == (1000, 250)
 

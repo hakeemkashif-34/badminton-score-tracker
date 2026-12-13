@@ -41,11 +41,11 @@ def referee(homography):
 def test_lands_in_and_slides_3_m_out_is_called_in(referee):
     # Touches down 0.4 m inside the back line, slides 20 px a frame to 3 m out.
     calls = []
-    for i in range(18):
-        x = 1300 + i * 20
+    for i in range(19):
+        x = 1300 + max(0, i - 1) * 20  # seen twice where it touched down, then slides
         call = referee.update([shuttle_at(x, 250)], i / FPS)
         assert call is None
-    calls = feed(referee, [shuttle_at(1640, 250)], 18 / FPS, 1.5)
+    calls = feed(referee, [shuttle_at(1640, 250)], 19 / FPS, 1.5)
 
     assert len(calls) == 1
     call = calls[0][1]
@@ -57,10 +57,10 @@ def test_lands_in_and_slides_3_m_out_is_called_in(referee):
 
 
 def test_contact_is_kept_when_the_slide_is_missed_for_under_1_second(referee):
-    # Seen touching down IN, then missed for 0.7 s while it slides fast
+    # Seen touching down IN, then missed for 0.6 s while it slides fast
     # (a blurry, fast shuttle), then seen lying 3 m out.
-    feed(referee, [shuttle_at(1300, 250)], 0.0, 0.1)  # 3 frames: confirmed
-    feed(referee, [], 0.1, 0.7)
+    feed(referee, [shuttle_at(1300, 250)], 0.0, 0.2)  # touchdown, then confirmed
+    feed(referee, [], 0.2, 0.6)
     calls = feed(referee, [shuttle_at(1640, 250)], 0.8, 1.5)
 
     assert len(calls) == 1
@@ -83,16 +83,17 @@ def test_slide_radius_is_5_m_by_default():
 
 def test_confirmation_counts_sightings_up_to_5_m_away(referee):
     referee.update([shuttle_at(1000, 250)], 0.0)
-    referee.update([shuttle_at(1400, 250)], 1 / FPS)  # slid 4 m
-    referee.update([shuttle_at(1400, 250)], 2 / FPS)
+    referee.update([shuttle_at(1000, 250)], 1 / FPS)  # touchdown
+    referee.update([shuttle_at(1400, 250)], 2 / FPS)  # slid 4 m
+    referee.update([shuttle_at(1400, 250)], 3 / FPS)
 
     assert referee.contact == (1000, 250)
 
 
 def test_look_back_accepts_a_box_3_m_away_by_default(referee):
-    earlier = [[shuttle_at(700, 250, 0.2)]]
+    earlier = [[shuttle_at(700, 250, 0.2)], [shuttle_at(700, 250, 0.2)]]
 
-    for i in range(3):
+    for i in range(4):
         referee.update([shuttle_at(1000, 250)], i / FPS, lambda t: iter(earlier))
 
     assert referee.contact == (700, 250)
@@ -100,9 +101,9 @@ def test_look_back_accepts_a_box_3_m_away_by_default(referee):
 
 def test_slide_radius_can_be_set(homography):
     referee = AutoReferee(homography, slide_radius_m=2.0)
-    earlier = [[shuttle_at(700, 250, 0.2)]]  # 3 m away: too far
+    earlier = [[shuttle_at(700, 250, 0.2)], [shuttle_at(700, 250, 0.2)]]  # 3 m away: too far
 
-    for i in range(3):
+    for i in range(4):
         referee.update([shuttle_at(1000, 250)], i / FPS, lambda t: iter(earlier))
 
     assert referee.contact == (1000, 250)
