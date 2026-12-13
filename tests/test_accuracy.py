@@ -8,6 +8,7 @@ import pytest
 
 from badminton_tracker.court.geometry import compute_homography
 from badminton_tracker.detector.detector import Detection
+from referee_helpers import after_air
 from badminton_tracker.referee.auto_referee import AutoReferee
 from badminton_tracker.referee.frame_history import FrameHistory
 
@@ -33,13 +34,13 @@ def feed(referee, detections, start, seconds):
 
 @pytest.fixture
 def referee():
-    return AutoReferee(compute_homography(FLAT_CORNERS_PX))
+    return after_air(AutoReferee(compute_homography(FLAT_CORNERS_PX)))
 
 
 # 1. Boxes far outside the court
 
 def test_box_2_m_outside_the_court_is_ignored_with_a_1_m_limit():
-    referee = AutoReferee(compute_homography(FLAT_CORNERS_PX), max_out_m=1.0)
+    referee = after_air(AutoReferee(compute_homography(FLAT_CORNERS_PX), max_out_m=1.0))
     couch = shuttle_at(1340 + 200, 250)  # 2 m past the back line
 
     calls = feed(referee, [couch], 0.0, 3.0)
@@ -84,7 +85,7 @@ def test_look_back_finds_an_earlier_contact_point(referee):
 
 
 def test_look_back_ignores_a_box_outside_a_1_m_slide_radius():
-    referee = AutoReferee(compute_homography(FLAT_CORNERS_PX), slide_radius_m=1.0)
+    referee = after_air(AutoReferee(compute_homography(FLAT_CORNERS_PX), slide_radius_m=1.0))
     earlier = [[shuttle_at(850, 250, 0.3)], [shuttle_at(850, 250, 0.3)]]  # 1.5 m away
 
     for i in range(4):

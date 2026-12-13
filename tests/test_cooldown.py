@@ -7,6 +7,7 @@ import pytest
 
 from badminton_tracker.court.geometry import compute_homography
 from badminton_tracker.detector.detector import Detection
+from referee_helpers import after_air
 from badminton_tracker.referee.auto_referee import COOLDOWN_SECONDS, AutoReferee
 
 FPS = 30
@@ -31,7 +32,7 @@ def feed(referee, detections, start, seconds):
 
 @pytest.fixture
 def referee():
-    return AutoReferee(compute_homography(FLAT_CORNERS_PX))
+    return after_air(AutoReferee(compute_homography(FLAT_CORNERS_PX)))
 
 
 def test_cooldown_is_3_seconds():

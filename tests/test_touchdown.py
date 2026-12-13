@@ -10,6 +10,7 @@ import pytest
 
 from badminton_tracker.court.geometry import compute_homography
 from badminton_tracker.detector.detector import Detection
+from referee_helpers import after_air
 from badminton_tracker.referee.auto_referee import AutoReferee
 from badminton_tracker.referee.rally import decide_rally
 from badminton_tracker.referee.still_tracker import StillShuttleTracker
@@ -50,7 +51,7 @@ def test_a_single_sighting_is_not_yet_a_touchdown():
 
 
 def test_falling_shuttle_near_the_far_line_is_called_from_where_it_landed(homography):
-    referee = AutoReferee(homography)
+    referee = after_air(AutoReferee(homography))
     # Seen in the air beyond the far line (y < 0), lands 0.1 m inside it.
     calls = []
     for i, y in enumerate([-80, -40, 10]):
@@ -66,7 +67,7 @@ def test_falling_shuttle_near_the_far_line_is_called_from_where_it_landed(homogr
 
 
 def test_slides_after_touchdown_keep_the_contact_point(homography):
-    referee = AutoReferee(homography)
+    referee = after_air(AutoReferee(homography))
     referee.update([shuttle_at(1000, 200)], 0.0)
     referee.update([shuttle_at(1000, 280)], 1 / 6)  # still falling
     referee.update([shuttle_at(1002, 281)], 2 / 6)  # touchdown
@@ -86,7 +87,7 @@ def touch_down_at_1000(referee, earlier):
 
 
 def test_look_back_goes_back_while_the_box_has_stopped_falling(homography):
-    referee = AutoReferee(homography)
+    referee = after_air(AutoReferee(homography))
     earlier = [  # newest first
         [shuttle_at(995, 280)],
         [shuttle_at(990, 279)],  # 995 moved only 1 px down from here: touched down
@@ -99,7 +100,7 @@ def test_look_back_goes_back_while_the_box_has_stopped_falling(homography):
 
 
 def test_look_back_ignores_a_box_that_is_still_falling(homography):
-    referee = AutoReferee(homography)
+    referee = after_air(AutoReferee(homography))
     earlier = [
         [shuttle_at(995, 280)],
         [shuttle_at(990, 250)],  # 995 moved 30 px down from here: still falling

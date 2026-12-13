@@ -7,6 +7,7 @@ import pytest
 
 from badminton_tracker.court.geometry import compute_homography
 from badminton_tracker.detector.detector import Detection
+from referee_helpers import after_air
 from badminton_tracker.referee.auto_referee import (
     MAX_OUTSIDE_COURT_M,
     AutoReferee,
@@ -37,7 +38,7 @@ def feed(referee, detections, start, seconds):
 
 @pytest.fixture
 def referee():
-    return AutoReferee(compute_homography(FLAT_CORNERS_PX))
+    return after_air(AutoReferee(compute_homography(FLAT_CORNERS_PX)))
 
 
 # 1. The off-court limit
@@ -64,7 +65,7 @@ def test_box_5_m_outside_is_ignored(referee):
 
 
 def test_limit_can_be_set():
-    referee = AutoReferee(compute_homography(FLAT_CORNERS_PX), max_out_m=2.0)
+    referee = after_air(AutoReferee(compute_homography(FLAT_CORNERS_PX), max_out_m=2.0))
 
     kept, ignored_m = referee.split_by_court([shuttle_at(1340 + 300, 250)])
 

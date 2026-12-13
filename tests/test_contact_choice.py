@@ -14,6 +14,7 @@ import pytest
 
 from badminton_tracker.court.geometry import compute_homography
 from badminton_tracker.detector.detector import Detection
+from referee_helpers import after_air
 from badminton_tracker.referee.auto_referee import AutoReferee
 from badminton_tracker.referee.rally import decide_rally, describe_call
 
@@ -87,7 +88,7 @@ def test_contact_close_to_the_rest_point_uses_the_rest_point(homography):
 
 
 def test_slow_fall_on_the_far_side_is_called_from_where_it_rests(homography):
-    referee = AutoReferee(homography)
+    referee = after_air(AutoReferee(homography))
     # Falls so slowly near the far line that it passes the touchdown test
     # in the air, beyond the line. Then it lands and rests 0.4 m inside.
     sightings = [(700, -60), (700, -56)] + [(700, 40)] * 10

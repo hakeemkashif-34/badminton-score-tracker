@@ -8,6 +8,7 @@ import pytest
 
 from badminton_tracker.court.geometry import compute_homography
 from badminton_tracker.detector.detector import Detection
+from referee_helpers import after_air
 from badminton_tracker.referee.auto_referee import AutoReferee
 from badminton_tracker.referee.rally import describe_call
 from badminton_tracker.rules.singles_game import Player, ServiceCourt, SinglesGame
@@ -171,7 +172,7 @@ def test_short_stop_is_not_a_rally():
 
 
 def test_countdown_is_shown_while_the_shuttle_is_still():
-    referee = AutoReferee(compute_homography(FLAT_CORNERS_PX))
+    referee = after_air(AutoReferee(compute_homography(FLAT_CORNERS_PX)))
 
     referee.update([shuttle_at(*IN_ON_B)], 0.0)
     referee.update([shuttle_at(*IN_ON_B)], 0.4)
@@ -180,7 +181,7 @@ def test_countdown_is_shown_while_the_shuttle_is_still():
 
 
 def test_contact_point_is_shown_while_the_shuttle_slides():
-    referee = AutoReferee(compute_homography(FLAT_CORNERS_PX))
+    referee = after_air(AutoReferee(compute_homography(FLAT_CORNERS_PX)))
 
     referee.update([shuttle_at(1300, 250)], 0.0)
     referee.update([shuttle_at(1300, 250)], 0.05)  # touchdown

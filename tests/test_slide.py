@@ -7,6 +7,7 @@ import pytest
 
 from badminton_tracker.court.geometry import compute_homography
 from badminton_tracker.detector.detector import Detection
+from referee_helpers import after_air
 from badminton_tracker.referee.auto_referee import SLIDE_RADIUS_M, AutoReferee
 from badminton_tracker.referee.rally import decide_rally, describe_call
 
@@ -35,7 +36,7 @@ def homography():
 
 @pytest.fixture
 def referee(homography):
-    return AutoReferee(homography)
+    return after_air(AutoReferee(homography))
 
 
 def test_lands_in_and_slides_3_m_out_is_called_in(referee):
@@ -100,7 +101,7 @@ def test_look_back_accepts_a_box_3_m_away_by_default(referee):
 
 
 def test_slide_radius_can_be_set(homography):
-    referee = AutoReferee(homography, slide_radius_m=2.0)
+    referee = after_air(AutoReferee(homography, slide_radius_m=2.0))
     earlier = [[shuttle_at(700, 250, 0.2)], [shuttle_at(700, 250, 0.2)]]  # 3 m away: too far
 
     for i in range(4):
