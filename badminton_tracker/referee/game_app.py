@@ -57,6 +57,7 @@ from badminton_tracker.court.calibration import save_calibration
 from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel
 from badminton_tracker.referee.auto_referee import (
     MAX_OUTSIDE_COURT_M,
+    NEVER_IN_AIR_MESSAGE,
     SLIDE_RADIUS_M,
     AutoReferee,
     Throttle,
@@ -198,6 +199,7 @@ class GameApp:
         self.detector = detector
         self.referee = AutoReferee(homography, max_out_m, slide_radius_m)
         self.ignored_throttle = Throttle()  # "Ignored: ..." at most once a second
+        self.never_in_air_throttle = Throttle()
         self.look_back_seconds = 0.0
         self.court_lines_px = court_lines_in_pixels(homography)
         self.frames_read = 0
@@ -440,6 +442,8 @@ class GameApp:
             return self.look_back_detections(frames_before(t))
 
         call = self.referee.update(self.detections, frame_time, look_back)
+        if self.referee.never_in_air and self.never_in_air_throttle.ready(time.monotonic()):
+            print(NEVER_IN_AIR_MESSAGE)
         if call is not None:
             self.on_rally(call)
 
