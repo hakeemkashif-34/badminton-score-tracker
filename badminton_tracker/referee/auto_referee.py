@@ -33,6 +33,9 @@ from badminton_tracker.referee.rally import decide_rally
 from badminton_tracker.referee.still_tracker import StillShuttleTracker, floor_point, touched_down
 
 COOLDOWN_SECONDS = 3.0
+# run_game's detector threshold. A shuttle held in a hand was seen at 0.41;
+# shuttles on the floor are 0.67 to 0.85.
+GAME_MIN_CONFIDENCE = 0.5
 IN_AIR_SECONDS = 0.5
 NEVER_IN_AIR_MESSAGE = "Ignored: shuttle was never in the air"
 MAX_OUTSIDE_COURT_M = 4.0

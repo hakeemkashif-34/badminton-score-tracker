@@ -1,6 +1,6 @@
 """Score a singles game by itself:
 
-    python run_game.py [--camera N | --video PATH] [--imgsz 960] [--conf 0.25] [--max-out 4] [--slide-radius 5] [--recalibrate]
+    python run_game.py [--camera N | --video PATH] [--imgsz 960] [--conf 0.5] [--max-out 4] [--slide-radius 5] [--recalibrate]
 
 Uses the saved court calibration, or asks you to click the 4 corners if
 there isn't one. Prints one line per rally, then updates the scoreboard
@@ -13,8 +13,8 @@ import tkinter as tk
 
 from badminton_tracker.court.calibration import load_calibration
 from badminton_tracker.court.geometry import compute_homography
-from badminton_tracker.detector.detector import MIN_CONFIDENCE, MODEL_PATH, ShuttleDetector
-from badminton_tracker.referee.auto_referee import MAX_OUTSIDE_COURT_M, SLIDE_RADIUS_M
+from badminton_tracker.detector.detector import MODEL_PATH, ShuttleDetector
+from badminton_tracker.referee.auto_referee import GAME_MIN_CONFIDENCE, MAX_OUTSIDE_COURT_M, SLIDE_RADIUS_M
 from badminton_tracker.referee.file_names import calibration_file_for
 from badminton_tracker.referee.game_app import GameApp, calibrate, open_source
 
@@ -28,8 +28,8 @@ def main():
     source_group.add_argument("--video", help="recorded video file to use instead of a camera")
     parser.add_argument("--imgsz", type=int, default=DEFAULT_IMAGE_SIZE,
                         help=f"detector image size (default {DEFAULT_IMAGE_SIZE})")
-    parser.add_argument("--conf", type=float, default=MIN_CONFIDENCE,
-                        help=f"lowest detector confidence to count a shuttle (default {MIN_CONFIDENCE})")
+    parser.add_argument("--conf", type=float, default=GAME_MIN_CONFIDENCE,
+                        help=f"lowest detector confidence to count a shuttle (default {GAME_MIN_CONFIDENCE})")
     parser.add_argument("--max-out", type=float, default=MAX_OUTSIDE_COURT_M,
                         help="ignore boxes more than this many court metres outside the court "
                              f"(default {MAX_OUTSIDE_COURT_M:g})")
