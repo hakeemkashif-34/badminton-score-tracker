@@ -1,0 +1,66 @@
+// The Python rules service. The Go scoreboard server sends it the phone's
+// rules questions and match report requests.
+syntax = "proto3";
+
+package badminton;
+
+import "match.proto";
+
+service Rules {
+  rpc Ask(AskRequest) returns (AskReply);
+  rpc MatchReport(MatchReportRequest) returns (MatchReportReply);
+}
+
+message AskRequest {
+  string question = 1;
+}
+
+message AskReply {
+  bool found = 1;              // false: the rulebook doesn't cover it
+  string answer = 2;
+  repeated string laws = 3;    // the laws the answer used, e.g. 13.4.1
+}
+
+message MatchReportRequest {
+  Match match = 1;
+}
+
+message MatchReportReply {
+  MatchReport report = 1;
+}
+
+message MatchReport {
+  string date = 1;
+  bool replay = 2;
+  int32 score_a = 3;
+  int32 score_b = 4;
+  string winner = 5;
+  int32 rallies = 6;
+  PlayerStats player_a = 7;
+  PlayerStats player_b = 8;
+  Run longest_run = 9;
+  repeated Landing landings = 10;  // the dots on the court map
+  string summary = 11;
+  bool summary_from_ai = 12;       // false: the plain summary, without Claude
+}
+
+message PlayerStats {
+  int32 points = 1;
+  int32 won_by_landing_in = 2;       // their shot landed IN
+  int32 won_by_opponent_out = 3;     // the other player hit OUT
+  int32 lost_by_hitting_out = 4;     // they hit OUT: their OUT shots
+  int32 won_by_key = 5;              // A or B pressed
+  map<string, int32> out_lines = 6;  // their OUT shots by the line they went past
+}
+
+message Run {
+  string player = 1;
+  int32 points = 2;
+}
+
+message Landing {
+  double x_m = 1;
+  double y_m = 2;
+  string call = 3;
+  string side = 4;
+}

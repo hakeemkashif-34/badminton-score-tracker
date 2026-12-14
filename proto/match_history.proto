@@ -1,0 +1,57 @@
+// The Go match history service. It saves and reads matches in DynamoDB.
+//
+//   game service (Python)       -> SaveMatch when a game ends with Esc
+//   run_game.py --upload        -> AttachRecording after the upload to S3
+//   run_history.py              -> ListMatches
+syntax = "proto3";
+
+package badminton;
+
+import "match.proto";
+
+service MatchHistory {
+  rpc SaveMatch(SaveMatchRequest) returns (SaveMatchReply);
+  rpc GetMatch(GetMatchRequest) returns (Match);
+  rpc ListMatches(ListMatchesRequest) returns (ListMatchesReply);
+  rpc AttachRecording(AttachRecordingRequest) returns (AttachRecordingReply);
+}
+
+message SaveMatchRequest {
+  Match match = 1;
+}
+
+message SaveMatchReply {
+  string match_id = 1;
+}
+
+message GetMatchRequest {
+  string match_id = 1;
+}
+
+message ListMatchesRequest {
+  int32 limit = 1;  // 0: all of them
+}
+
+message ListMatchesReply {
+  repeated MatchSummary matches = 1;  // newest first
+}
+
+// A match without its calls, for the list.
+message MatchSummary {
+  string match_id = 1;
+  string date = 2;
+  bool replay = 3;
+  int32 score_a = 4;
+  int32 score_b = 5;
+  string winner = 6;
+  bool game_over = 7;
+  int32 rally_count = 8;
+  string recording = 9;
+}
+
+message AttachRecordingRequest {
+  string match_id = 1;
+  string recording = 2;  // s3://bucket/recordings/<name>/<name>.mp4
+}
+
+message AttachRecordingReply {}
