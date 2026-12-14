@@ -1,0 +1,7 @@
+# Only the code the rules service needs goes into the build, never the
+# recordings, dataset, models, venv or .env.
+*
+!docker/rules-requirements.txt
+!badminton_tracker
+!run_rules_service.py
+**/__pycache__

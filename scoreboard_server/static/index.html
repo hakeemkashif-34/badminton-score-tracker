@@ -14,8 +14,10 @@
     --muted: #8a8a94;
   }
   * { box-sizing: border-box; margin: 0; }
-  html, body { height: 100%; background: #000; color: #fff; font-family: -apple-system, Helvetica, sans-serif; }
-  body { display: flex; flex-direction: column; gap: 3vmin; padding: 4vmin; padding-top: max(4vmin, env(safe-area-inset-top)); }
+  html, body { background: #000; color: #fff; font-family: -apple-system, Helvetica, sans-serif; }
+  body { padding: 4vmin; padding-top: max(4vmin, env(safe-area-inset-top)); }
+  /* The scoreboard fills the screen. The ask box and report are below it. */
+  .scoreboard { height: calc(100svh - 8vmin - 64px); min-height: 300px; display: flex; flex-direction: column; gap: 3vmin; }
   .cards { flex: 1; display: flex; gap: 3vmin; }
   .card {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -48,9 +50,45 @@
   }
   .game-label[hidden] { display: none; }
   .status { text-align: center; color: var(--muted); font-size: 3.5vmin; min-height: 1.2em; }
+
+  /* Ask the rules */
+  .ask { margin-top: 3vmin; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+  .ask h2, .report h2 { font-size: 18px; margin-bottom: 10px; }
+  .ask form { display: flex; gap: 8px; }
+  .ask input {
+    flex: 1; min-width: 0; font-size: 16px; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--border); background: #000; color: #fff;
+  }
+  .ask button, .report button {
+    font-size: 16px; font-weight: 700; padding: 10px 14px; border-radius: 10px; border: 0;
+    background: #fff; color: #000;
+  }
+  .ask button:disabled { opacity: 0.5; }
+  .answer { margin-top: 12px; font-size: 16px; line-height: 1.4; white-space: pre-wrap; }
+  .answer.not-found { color: var(--muted); }
+  .laws { margin-top: 6px; font-size: 14px; color: var(--muted); }
+
+  /* Match report */
+  .report { margin-top: 3vmin; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+  .report[hidden] { display: none; }
+  .report .final { font-size: 22px; font-weight: 700; margin-bottom: 10px; }
+  .report .summary { font-size: 16px; line-height: 1.4; margin-bottom: 4px; }
+  .report .summary-source { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .report table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .report th, .report td { padding: 7px 4px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: top; }
+  .report th:first-child, .report td:first-child { text-align: left; color: var(--muted); font-weight: 400; }
+  .report thead th.A { color: var(--a); }
+  .report thead th.B { color: var(--b); }
+  .report .run { margin: 12px 0; font-size: 15px; }
+  .report svg { width: 100%; height: auto; display: block; margin-top: 8px; }
+  .legend { display: flex; gap: 16px; justify-content: center; font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .legend .in::before { background: #2ecc71; }
+  .legend .out::before { background: #ff4d4d; }
 </style>
 </head>
 <body>
+  <main class="scoreboard">
   <div class="game-label" id="game-label" hidden></div>
   <div class="cards">
     <div class="card A" id="card-A">
@@ -66,6 +104,32 @@
   </div>
   <div class="message" id="message">Waiting for the coin toss</div>
   <div class="status" id="status">Connecting…</div>
+  </main>
+
+  <section class="ask">
+    <h2>Ask the rules</h2>
+    <form id="ask-form">
+      <input id="question" type="text" maxlength="500" autocomplete="off" enterkeyhint="send"
+             placeholder="I smashed, then my racket hit the net. Is it my point?">
+      <button id="ask-button" type="submit">Ask</button>
+    </form>
+    <div class="answer" id="answer"></div>
+    <div class="laws" id="laws"></div>
+  </section>
+
+  <section class="report" id="report" hidden>
+    <h2>Match report</h2>
+    <div class="final" id="report-final"></div>
+    <div class="summary" id="report-summary"></div>
+    <div class="summary-source" id="report-summary-source"></div>
+    <table>
+      <thead><tr><th></th><th class="A">Player A</th><th class="B">Player B</th></tr></thead>
+      <tbody id="report-rows"></tbody>
+    </table>
+    <div class="run" id="report-run"></div>
+    <svg id="court-map" viewBox="-1.5 -1.5 16.4 8.18" role="img" aria-label="Where every shuttle landed"></svg>
+    <div class="legend"><span class="in">IN</span><span class="out">OUT</span></div>
+  </section>
 
 <script>
   const NAMES = { A: "Player A", B: "Player B" };
@@ -88,6 +152,8 @@
     message.className = "message " + (lit || "");
     if (event.waiting_for_toss) {
       message.textContent = "Waiting for the coin toss";
+    } else if (event.cause === "end" && !event.game_over) {
+      message.textContent = "Game ended. The match report is below.";
     } else if (event.game_over) {
       const loser = event.winner === "A" ? "B" : "A";
       message.textContent = `${NAMES[event.winner]} wins ${event.score[event.winner]} to ${event.score[loser]}`;
@@ -98,11 +164,151 @@
     }
   }
 
+  // ----- Ask the rules -----
+
+  document.getElementById("ask-form").addEventListener("submit", async (submit) => {
+    submit.preventDefault();
+    const input = document.getElementById("question");
+    const button = document.getElementById("ask-button");
+    const answer = document.getElementById("answer");
+    const laws = document.getElementById("laws");
+    const question = input.value.trim();
+    if (!question) return;
+    button.disabled = true;
+    answer.className = "answer not-found";
+    answer.textContent = "Checking the rulebook…";
+    laws.textContent = "";
+    try {
+      const response = await fetch("/api/ask", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        answer.textContent = body.error || "Something went wrong. Try again.";
+      } else {
+        answer.className = "answer" + (body.found ? "" : " not-found");
+        answer.textContent = body.answer;
+        laws.textContent = body.found && body.laws.length ? "Law " + body.laws.join(", ") : "";
+      }
+    } catch (error) {
+      answer.textContent = "Can't reach the scoreboard. Check the Wi-Fi and try again.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  // ----- Match report: when someone reaches 21, and after Esc -----
+
+  const COURT = { length: 13.4, width: 5.18, net: 6.7 };
+  const SVG = "http://www.w3.org/2000/svg";
+  let reportShownFor = null;
+
+  function svg(name, attributes, text) {
+    const element = document.createElementNS(SVG, name);
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function drawCourt(landings) {
+    const map = document.getElementById("court-map");
+    map.replaceChildren();
+    map.append(svg("rect", { x: 0, y: 0, width: COURT.net, height: COURT.width, fill: "color-mix(in srgb, #2F8CFF 12%, #0c0c0f)" }));
+    map.append(svg("rect", { x: COURT.net, y: 0, width: COURT.net, height: COURT.width, fill: "color-mix(in srgb, #FF8A1F 12%, #0c0c0f)" }));
+    map.append(svg("rect", { x: 0, y: 0, width: COURT.length, height: COURT.width, fill: "none", stroke: "#fff", "stroke-width": 0.06 }));
+    map.append(svg("line", { x1: COURT.net, y1: -0.3, x2: COURT.net, y2: COURT.width + 0.3, stroke: "#fff", "stroke-width": 0.1, "stroke-dasharray": "0.2 0.12" }));
+    map.append(svg("text", { x: COURT.net / 2, y: COURT.width / 2, fill: "#2F8CFF", "font-size": 0.7, "text-anchor": "middle", opacity: 0.6 }, "A"));
+    map.append(svg("text", { x: COURT.net * 1.5, y: COURT.width / 2, fill: "#FF8A1F", "font-size": 0.7, "text-anchor": "middle", opacity: 0.6 }, "B"));
+    map.append(svg("text", { x: COURT.net, y: COURT.width + 1.1, fill: "#8a8a94", "font-size": 0.42, "text-anchor": "middle" }, "camera side"));
+    for (const landing of landings) {
+      // Shots far outside still show, at the edge of the map.
+      const x = Math.min(Math.max(landing.x_m, -1.3), COURT.length + 1.3);
+      const y = Math.min(Math.max(landing.y_m, -1.3), COURT.width + 1.3);
+      map.append(svg("circle", { cx: x, cy: y, r: 0.17, fill: landing.call === "IN" ? "#2ecc71" : "#ff4d4d", stroke: "#000", "stroke-width": 0.03 }));
+    }
+  }
+
+  function outLines(lines) {
+    const entries = Object.entries(lines || {});
+    return entries.length ? entries.map(([line, count]) => `${line} ${count}`).join(", ") : "–";
+  }
+
+  function showReport(report) {
+    const a = report.player_a, b = report.player_b;
+    const final = document.getElementById("report-final");
+    if (report.winner) {
+      const loser = report.winner === "A" ? "B" : "A";
+      const points = { A: report.score_a, B: report.score_b };
+      final.textContent = `${NAMES[report.winner]} won ${points[report.winner]} to ${points[loser]}`;
+    } else {
+      final.textContent = `Player A ${report.score_a}, Player B ${report.score_b}`;
+    }
+    document.getElementById("report-summary").textContent = report.summary;
+    document.getElementById("report-summary-source").textContent =
+      report.summary_from_ai ? "AI summary, written from the stats below" : "Summary";
+    const rows = [
+      ["Points won", a.points, b.points],
+      ["Won by landing IN", a.won_by_landing_in, b.won_by_landing_in],
+      ["Won when the other player hit OUT", a.won_by_opponent_out, b.won_by_opponent_out],
+      ["Lost by hitting OUT (OUT shots)", a.lost_by_hitting_out, b.lost_by_hitting_out],
+      ["OUT shots past", outLines(a.out_lines), outLines(b.out_lines)],
+    ];
+    if (a.won_by_key || b.won_by_key) rows.push(["Points by key", a.won_by_key, b.won_by_key]);
+    const body = document.getElementById("report-rows");
+    body.replaceChildren(...rows.map(([name, first, second]) => {
+      const row = document.createElement("tr");
+      for (const [index, value] of [name, first, second].entries()) {
+        const cell = document.createElement(index === 0 ? "th" : "td");
+        cell.textContent = value;
+        row.append(cell);
+      }
+      return row;
+    }));
+    const run = report.longest_run;
+    document.getElementById("report-run").textContent = run.points
+      ? `Longest run: ${NAMES[run.player]}, ${run.points} points in a row` : "";
+    drawCourt(report.landings);
+    const section = document.getElementById("report");
+    const wasHidden = section.hidden;
+    section.hidden = false;
+    if (wasHidden) section.scrollIntoView({ behavior: "smooth" });
+  }
+
+  async function loadReport(attempt = 0) {
+    try {
+      const response = await fetch("/api/report");
+      if (response.ok) {
+        showReport(await response.json());
+        return;
+      }
+    } catch (error) {
+      // try again below
+    }
+    if (attempt < 5) setTimeout(() => loadReport(attempt + 1), 2000);
+  }
+
+  function followReport(event) {
+    const ended = event.game_over || event.cause === "end";
+    if (!ended) {
+      reportShownFor = null;
+      document.getElementById("report").hidden = true;
+      return;
+    }
+    const key = `${event.cause === "end"}-${event.score.A}-${event.score.B}`;
+    if (key === reportShownFor) return;
+    reportShownFor = key;
+    loadReport();
+  }
+
   function connect() {
     const status = document.getElementById("status");
     const socket = new WebSocket(`ws://${location.host}/ws`);
     socket.onopen = () => { status.textContent = ""; };
-    socket.onmessage = (message) => show(JSON.parse(message.data));
+    socket.onmessage = (message) => {
+      const event = JSON.parse(message.data);
+      show(event);
+      followReport(event);
+    };
     socket.onclose = () => {
       status.textContent = "Connecting…";
       setTimeout(connect, 1000);
