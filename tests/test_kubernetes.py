@@ -93,7 +93,7 @@ def test_the_rules_folder_and_aws_login_are_mounted_from_the_mac():
     config = yaml.safe_load(kind_config(Path("/Users/me/rules"), Path("/Users/me/.aws")))
     mounts = {m["hostPath"]: m for m in config["nodes"][0]["extraMounts"]}
 
-    assert mounts["/Users/me/rules"]["readOnly"] is True
+    assert mounts["/Users/me/rules"].get("readOnly", False) is False  # the index is made there
     assert mounts["/Users/me/.aws"]["readOnly"] is True
     assert config["name"] == CLUSTER == "badminton"
 

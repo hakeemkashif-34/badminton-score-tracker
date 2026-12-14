@@ -25,8 +25,8 @@ def test_each_chunk_knows_its_law():
     chunks = chunk_pages(PAGES)
 
     laws = [chunk.law for chunk in chunks]
-    assert laws == ["Definitions", "9", "13", "14", "15"]
-    faults = chunks[2]
+    assert laws == ["", "Definitions", "9", "13", "14", "15"]  # "" is the title page
+    faults = chunks[3]
     assert faults.title == "FAULTS"
     assert faults.page == 2
     assert "13.4.1 touches the net" in faults.text
@@ -35,7 +35,7 @@ def test_each_chunk_knows_its_law():
 def test_a_chunk_starts_with_its_law_so_the_text_says_where_it_came_from():
     chunks = chunk_pages(PAGES)
 
-    assert chunks[2].text.startswith("Law 13: FAULTS")
+    assert chunks[3].text.startswith("Law 13: FAULTS")
 
 
 def test_long_laws_are_split_and_every_piece_keeps_the_law():

@@ -26,7 +26,7 @@ class FakeClaude:
 
 
 def test_summary_from_claude_is_used_when_it_only_uses_the_stats():
-    claude = FakeClaude("Player A and Player B finished 4 all. Player A had the longest run, 3 points in a row.")
+    claude = FakeClaude("Player A and Player B finished 4 all. Player B had the longest run, 4 points in a row.")
 
     text, from_ai = summarize(match_stats(GAME), claude)
 
@@ -77,4 +77,4 @@ def test_plain_summary_says_the_score_and_the_longest_run():
 
     assert "4" in text
     assert "Player A" in text
-    assert "3 points in a row" in text
+    assert "4 points in a row" in text

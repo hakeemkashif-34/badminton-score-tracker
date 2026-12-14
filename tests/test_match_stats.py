@@ -71,7 +71,7 @@ def test_points_by_key_are_counted_on_their_own():
 def test_longest_run_of_points_in_a_row():
     stats = match_stats(GAME)
 
-    assert stats["longest_run"] == {"player": "A", "points": 3}
+    assert stats["longest_run"] == {"player": "B", "points": 4}  # rallies 4 to 7
 
 
 def test_longest_run_tie_goes_to_whoever_got_there_first():

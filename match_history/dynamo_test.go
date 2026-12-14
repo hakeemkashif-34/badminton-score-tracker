@@ -15,8 +15,6 @@ import (
 	"os"
 	"testing"
 	"time"
-
-	"badminton-score-tracker/match_history/pb"
 )
 
 func localEndpoint(t *testing.T) string {

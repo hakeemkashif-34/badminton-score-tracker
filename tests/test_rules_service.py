@@ -22,7 +22,7 @@ class BothClaude:
 
     def __init__(self):
         self.rules = FakeClaude({"found": True, "laws": ["13.4.1"], "answer": "A fault (Law 13.4.1)."})
-        self.summary = FakeSummaryClaude("Level at 4. Player A had 3 points in a row.")
+        self.summary = FakeSummaryClaude("Level at 4. Player B had 4 points in a row.")
 
     def ask_json(self, system, prompt, schema):
         claude = self.summary if "summary" in schema["properties"] else self.rules
@@ -57,10 +57,10 @@ def test_match_report_over_grpc(stub):
     assert report.player_a.won_by_landing_in == 2
     assert report.player_b.lost_by_hitting_out == 2
     assert dict(report.player_b.out_lines) == {"back line": 1, "far sideline": 1}
-    assert (report.longest_run.player, report.longest_run.points) == ("A", 3)
+    assert (report.longest_run.player, report.longest_run.points) == ("B", 4)
     assert len(report.landings) == 7
     assert report.landings[0].call == "IN"
-    assert report.summary == "Level at 4. Player A had 3 points in a row."
+    assert report.summary == "Level at 4. Player B had 4 points in a row."
     assert report.summary_from_ai is True
 
 

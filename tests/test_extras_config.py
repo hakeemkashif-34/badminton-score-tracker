@@ -110,7 +110,9 @@ def test_ci_runs_dynamodb_local_for_the_tests():
 
 
 def test_ci_runs_the_go_tests_of_both_go_services():
-    steps = "\n".join(str(step.get("run", "")) for step in ci()["jobs"]["go-tests"]["steps"])
+    job = ci()["jobs"]["go-tests"]
+    steps = "\n".join(str(step.get("run", "")) + " " + step.get("working-directory", "") for step in job["steps"])
+    steps += job["defaults"]["run"]["working-directory"]
 
     assert "scoreboard_server" in steps
     assert "match_history" in steps
