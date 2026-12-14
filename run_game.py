@@ -1,18 +1,24 @@
 """Start everything for a game, with one command:
 
-    python run_game.py [--camera N | --video PATH] [--imgsz 960] [--conf 0.5] [--max-out 4] [--slide-radius 5] [--recalibrate] [--upload]
+    python run_game.py [--camera N | --video PATH] [--imgsz 960] [--conf 0.5] [--max-out 4] [--slide-radius 5] [--recalibrate] [--upload] [--k8s] [--no-dashboard]
 
-1. Redis, the phone scoreboard server, and the Prometheus and Grafana
-   monitoring dashboard, in Docker
+1. Redis, the phone scoreboard server, the match history service, the
+   rules service, and the Prometheus and Grafana monitoring dashboard, in
+   Docker Compose (or a local kind cluster with --k8s)
 2. The game service: scoreboard, voice, coin toss and keys
 3. The detector service: camera, calibration and landing rules, with
    the options above
 
 With --upload, a live game that ends with Esc uploads its recording,
-calibration file and call pictures to S3 (see run_upload.py). Off by default.
+calibration file and call pictures to S3 (see run_upload.py), and adds
+the recording's S3 path to the saved match. Off by default.
+With --k8s, the services in Docker run in Kubernetes (kind) instead.
+With --no-dashboard, Prometheus and Grafana aren't started.
 
-Esc in either window stops everything, and so does the end of a --video
-replay. A replay starts by itself with Player A serving: no coin toss.
+Esc in either window ends the game, and so does the end of a --video
+replay: the match is saved to the match history, and the phone shows the
+match report until you press Enter here, which stops everything.
+A replay starts by itself with Player A serving: no coin toss.
 If the game service stops on its own, it is started again and picks up
 the same score from Redis.
 Needs Docker Desktop running.
@@ -23,8 +29,10 @@ import socket
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
+from badminton_tracker.claude_api import load_env_file
 from badminton_tracker.cloud.storage import newest_recording_since
 from badminton_tracker.services.output import print_line_by_line
 
@@ -37,16 +45,67 @@ STOP_SECONDS = 5
 # A game service that stops sooner than this after starting isn't started again.
 SHORTEST_RUN_SECONDS = 5
 DASHBOARD_URL = "http://localhost:3000"
+PHONE_PORT = 8080
+LAUNCHER_FLAGS = {"--upload", "--k8s", "--no-dashboard"}
+
+
+@dataclass(frozen=True)
+class Options:
+    upload: bool = False
+    k8s: bool = False
+    dashboard: bool = True
 
 
 def dashboard_message():
     return f"Dashboard: open {DASHBOARD_URL} on this Mac"
 
 
+def launcher_options(argv):
+    """(the detector's options, Options). --upload, --k8s and --no-dashboard
+    are run_game.py's own and aren't passed on."""
+    detector_args = [arg for arg in argv if arg not in LAUNCHER_FLAGS]
+    return detector_args, Options(upload="--upload" in argv, k8s="--k8s" in argv,
+                                  dashboard="--no-dashboard" not in argv)
+
+
 def launcher_args(argv):
-    """(the detector's options, whether to upload). --upload is run_game.py's own."""
-    detector_args = [arg for arg in argv if arg != "--upload"]
-    return detector_args, len(detector_args) < len(argv)
+    """(the detector's options, whether to upload)."""
+    detector_args, options = launcher_options(argv)
+    return detector_args, options.upload
+
+
+def compose_args(dashboard):
+    """Prometheus and Grafana are in the dashboard profile."""
+    return ["--profile", "dashboard"] if dashboard else []
+
+
+def should_show_report(detector_returncode):
+    """After Esc or the end of a replay. Not after a crash or Ctrl+C."""
+    return detector_returncode == 0
+
+
+def phone_url(host_ip):
+    return f"http://{host_ip or 'localhost'}:{PHONE_PORT}"
+
+
+def report_message(host_ip):
+    return (f"Match report: it's on the phone scoreboard, {phone_url(host_ip)}\n"
+            "Press Enter here when you're done to stop everything.")
+
+
+def wait_for_enter(prompt, read=input):
+    """Waits for Enter. Ctrl+C or a closed terminal stop waiting too."""
+    try:
+        read(prompt)
+    except (KeyboardInterrupt, EOFError):
+        print()
+    return None
+
+
+def recording_s3_path(bucket, keys):
+    """The S3 path of the video among the uploaded keys."""
+    video = next(key for key in keys if key.endswith(".mp4"))
+    return f"s3://{bucket}/{video}"
 
 
 def is_replay(detector_args):
@@ -59,22 +118,52 @@ def should_upload(upload, detector_args, detector_returncode):
 
 
 def upload_to_s3(video):
+    """Returns the recording's S3 path."""
     from badminton_tracker.cloud.storage import bucket_name, s3_client, upload_recording
 
-    upload_recording(video, s3_client(), bucket_name())
+    bucket = bucket_name()
+    return recording_s3_path(bucket, upload_recording(video, s3_client(), bucket))
 
 
 def upload_after_game(started, find=newest_recording_since, upload=upload_to_s3):
-    """Upload the recording made since started. A failed upload keeps it on the Mac."""
+    """Upload the recording made since started. Returns what upload returns
+    (the S3 path), or None. A failed upload keeps it on the Mac."""
     video = find(started)
     if video is None:
         print("No new recording to upload.")
-        return
+        return None
     try:
-        upload(video)
+        return upload(video)
     except Exception as error:  # no internet, no AWS login, no bucket...
         print(f"Upload failed: {error}")
         print(f"The recording is still on this Mac. Try again with: python run_upload.py {video}")
+        return None
+
+
+def attach_recording_to_match(s3_path):
+    """Adds the recording's S3 path to the match the game service just saved."""
+    import grpc
+    import redis
+
+    from badminton_tracker.history.client import MatchHistoryClient
+    from badminton_tracker.services.bus import REDIS_URL
+    from badminton_tracker.services.events import LAST_MATCH_KEY
+
+    try:
+        match_id = redis.Redis.from_url(REDIS_URL, decode_responses=True).get(LAST_MATCH_KEY)
+    except redis.ConnectionError:
+        match_id = None
+    if not match_id:
+        print("No saved match to add the recording to.")
+        return
+    client = MatchHistoryClient()
+    try:
+        client.attach_recording(match_id.strip('"'), s3_path)
+        print(f"Added the recording to the saved match: {s3_path}")
+    except grpc.RpcError as error:
+        print(f"Couldn't add the recording to the saved match: {error.details()}")
+    finally:
+        client.close()
 
 
 def local_network_address():
@@ -94,6 +183,26 @@ def game_service_args(detector_args):
 
 def docker_compose(*args, **kwargs):
     return subprocess.run(["docker", "compose", *args], cwd=FOLDER, **kwargs)
+
+
+class ComposeServices:
+    """Redis, the scoreboard, match history, rules service and dashboard in Docker Compose."""
+
+    def __init__(self, dashboard, host_ip):
+        self.profile = compose_args(dashboard)
+        self.environment = dict(os.environ, HOST_IP=host_ip)
+
+    def start(self):
+        return docker_compose(*self.profile, "up", "-d", "--build", "--wait", env=self.environment).returncode == 0
+
+    def follow_scoreboard_log(self):
+        # The Go server prints the address to open on the phone.
+        return subprocess.Popen(["docker", "compose", "logs", "--follow", "--no-log-prefix", "scoreboard"],
+                                cwd=FOLDER)
+
+    def stop(self):
+        # The profile is always given, so the dashboard stops too if it is running.
+        docker_compose(*compose_args(True), "down", "--volumes", env=self.environment)
 
 
 def start(script, *args):
@@ -140,26 +249,42 @@ def run_services(detector_args):
 
 
 def main():
-    detector_args, upload = launcher_args(sys.argv[1:])
+    detector_args, options = launcher_options(sys.argv[1:])
+    load_env_file()  # ANTHROPIC_API_KEY from .env, for the rules service
     started = time.time()
-    environment = dict(os.environ, HOST_IP=local_network_address())
-    print("Starting Redis, the phone scoreboard and the dashboard in Docker...")
-    if docker_compose("up", "-d", "--build", "--wait", env=environment).returncode != 0:
-        sys.exit("Docker didn't start. Open Docker Desktop, wait for it to say it's running, and try again.")
-    # The Go server prints the address to open on the phone.
-    server_log = subprocess.Popen(["docker", "compose", "logs", "--follow", "--no-log-prefix", "scoreboard"],
-                                  cwd=FOLDER)
-    print(dashboard_message())
+    host_ip = local_network_address()
+    what = "the services" + ("" if options.dashboard else " (no dashboard)")
+    if options.k8s:
+        from badminton_tracker.cluster.kind import KindCluster
+
+        services = KindCluster(dashboard=options.dashboard)
+        print(f"Starting {what} in Kubernetes (kind)...")
+    else:
+        services = ComposeServices(options.dashboard, host_ip)
+        print(f"Starting {what} in Docker...")
+    if not services.start():
+        services.stop()
+        sys.exit("The services didn't start. Open Docker Desktop, wait for it to say it's running, and try again.")
+    server_log = services.follow_scoreboard_log()
+    if options.k8s:  # in Docker Compose the Go server prints it
+        print(f"Phone scoreboard: open {phone_url(host_ip)} on your phone")
+    if options.dashboard:
+        print(dashboard_message())
     detector_returncode = None
     try:
         detector_returncode = run_services(detector_args)
+        # While the services are still up: the match history adds the S3 path.
+        if should_upload(options.upload, detector_args, detector_returncode):
+            s3_path = upload_after_game(started)
+            if s3_path:
+                attach_recording_to_match(s3_path)
+        if should_show_report(detector_returncode):
+            wait_for_enter(report_message(host_ip) + "\n")
     finally:
         server_log.terminate()
-        print("Stopping Redis, the phone scoreboard and the dashboard...")
-        docker_compose("down", "--volumes")
+        print("Stopping the services...")
+        services.stop()
         print("Stopped.")
-    if should_upload(upload, detector_args, detector_returncode):
-        upload_after_game(started)
 
 
 if __name__ == "__main__":

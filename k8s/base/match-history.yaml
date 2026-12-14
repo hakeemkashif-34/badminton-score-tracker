@@ -1,0 +1,49 @@
+# The Go match history service: saves and reads matches in DynamoDB (us-east-2).
+# The game service on the Mac reaches it at localhost:50051.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: match-history
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: match-history}
+  template:
+    metadata:
+      labels: {app: match-history}
+    spec:
+      containers:
+        - name: match-history
+          image: badminton-match-history:local
+          imagePullPolicy: Never
+          env:
+            - {name: PORT, value: "50051"}
+            - {name: AWS_REGION, value: "us-east-2"}
+            - {name: TABLE_NAME, value: "badminton-matches"}
+            - {name: AWS_SHARED_CREDENTIALS_FILE, value: "/aws/credentials"}
+            - {name: AWS_CONFIG_FILE, value: "/aws/config"}
+          ports:
+            - containerPort: 50051
+          readinessProbe:
+            tcpSocket: {port: 50051}
+            periodSeconds: 2
+          volumeMounts:
+            - {name: aws, mountPath: /aws, readOnly: true}
+          resources:
+            requests: {memory: 16Mi, cpu: 20m}
+            limits: {memory: 64Mi}
+      volumes:
+        - name: aws
+          hostPath: {path: /mnt/aws, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: match-history
+spec:
+  type: NodePort
+  selector: {app: match-history}
+  ports:
+    - port: 50051
+      targetPort: 50051
+      nodePort: 30051

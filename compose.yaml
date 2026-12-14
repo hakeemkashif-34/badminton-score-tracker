@@ -1,5 +1,7 @@
-# Redis, the phone scoreboard and the monitoring dashboard.
-# python run_game.py starts and stops these.
+# Redis, the phone scoreboard, the match history and rules services, and
+# the monitoring dashboard. python run_game.py starts and stops these.
+# Prometheus and Grafana are in the "dashboard" profile, which run_game.py
+# turns on unless --no-dashboard. With --k8s, k8s/ is used instead.
 services:
   redis:
     image: redis:7-alpine
@@ -19,16 +21,48 @@ services:
       - "8080:8080"
     environment:
       REDIS_ADDR: redis:6379
+      RULES_ADDR: rules:50052
       PORT: "8080"
       HOST_IP: ${HOST_IP:-}
     depends_on:
       redis:
         condition: service_healthy
 
+  # Saves and reads matches in DynamoDB (us-east-2), for the game service over gRPC.
+  # Uses the AWS login from aws configure, read-only. No keys in this file.
+  match-history:
+    build: ./match_history
+    ports:
+      - "127.0.0.1:50051:50051"
+    environment:
+      PORT: "50051"
+      AWS_REGION: us-east-2
+      TABLE_NAME: badminton-matches
+      AWS_SHARED_CREDENTIALS_FILE: /aws/credentials
+      AWS_CONFIG_FILE: /aws/config
+      AWS_PROFILE: ${AWS_PROFILE:-default}
+    volumes:
+      - ${HOME}/.aws:/aws:ro
+
+  # Rules questions and match reports, for the scoreboard over gRPC.
+  # The API key comes from ANTHROPIC_API_KEY, exported or in .env (git ignores it).
+  rules:
+    build:
+      context: .
+      dockerfile: docker/rules.Dockerfile
+    ports:
+      - "127.0.0.1:50052:50052"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      # The rulebook PDF, its index and the embedding model, made the first time.
+      - ./rules:/app/rules
+
   # Reads the numbers from the detector and the game service (on the Mac)
   # and from the scoreboard server, every 5 seconds.
   prometheus:
     image: prom/prometheus:v3.5.0
+    profiles: ["dashboard"]
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
@@ -40,6 +74,7 @@ services:
   # The dashboard, set up from monitoring/grafana. Opens without a login.
   grafana:
     image: grafana/grafana:12.1.0
+    profiles: ["dashboard"]
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
