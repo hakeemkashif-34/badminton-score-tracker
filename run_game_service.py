@@ -7,6 +7,9 @@ publishes a score event after every point. Shows the scoreboard and
 says the score. Run it again after it stops and it picks up the same score.
 With --replay (run_game.py --video) it starts with no coin toss and
 Player A serving.
+
+When the game ends with Esc, the match is saved to the match history
+service over gRPC (localhost:50051, see run_history.py).
 """
 
 import argparse
@@ -16,6 +19,7 @@ import tkinter as tk
 
 import redis
 
+from badminton_tracker.history.client import MatchHistoryClient
 from badminton_tracker.monitoring.metrics import GAME_METRICS_PORT, GameMetrics, serve_metrics
 from badminton_tracker.services.bus import NO_REDIS_MESSAGE, RedisBus
 from badminton_tracker.services.events import KEYS
@@ -36,7 +40,8 @@ def main():
         sys.exit(NO_REDIS_MESSAGE)
     metrics = GameMetrics()
     serve_metrics(metrics.registry, GAME_METRICS_PORT)  # for the dashboard
-    window = GameWindow(tk.Tk(), bus, replay=args.replay, metrics=metrics)
+    # The connection is only made when the match is saved, at the end.
+    window = GameWindow(tk.Tk(), bus, replay=args.replay, metrics=metrics, saver=MatchHistoryClient())
 
     def stop(signum, frame):
         window.stop_requested = True  # Ctrl+C: quit at the next poll

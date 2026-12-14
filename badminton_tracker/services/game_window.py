@@ -53,7 +53,7 @@ class ScoreboardView:
 
 
 class GameWindow:
-    def __init__(self, root, bus, replay=False, metrics=None):
+    def __init__(self, root, bus, replay=False, metrics=None, saver=None):
         """bus is a RedisBus subscribed to the key channel. A replay has no coin toss."""
         self.root = root
         self.bus = bus
@@ -73,7 +73,7 @@ class GameWindow:
         root.protocol("WM_DELETE_WINDOW", self.quit)
 
         self.service = GameService(bus, ScoreboardView(self.scoreboard), random.Random(), replay,
-                                   metrics=metrics)
+                                   metrics=metrics, saver=saver)
 
     def split_place(self):
         """The right third of the screen, between the menu bar and the Dock."""
@@ -87,10 +87,12 @@ class GameWindow:
         self.root.mainloop()
 
     def quit(self):
-        """Esc or closing the window: the detector stops too."""
+        """Esc or closing the window: the match is saved and the phones show
+        the report, then the detector stops too."""
         if self.running:
             self.running = False
             try:
+                self.service.end_match()
                 self.bus.publish(KEYS, key_event("escape", SENDER))
             except redis.ConnectionError:
                 pass  # Redis is already gone

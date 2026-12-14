@@ -54,7 +54,7 @@ from badminton_tracker.camera.display import (
 from badminton_tracker.camera.recorder import Recorder
 from badminton_tracker.camera.video_source import VideoSource, find_cameras
 from badminton_tracker.court.calibration import save_calibration
-from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel
+from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel, pixel_to_court
 from badminton_tracker.referee.auto_referee import (
     MAX_OUTSIDE_COURT_M,
     NEVER_IN_AIR_MESSAGE,
@@ -558,7 +558,9 @@ class DetectorApp:
         landing = self.referee.last_landing
         stop_to_call_s = self.clock_now() - landing.stopped_at
         print("  " + describe_timings(landing.time - landing.stopped_at, self.look_back_seconds, stop_to_call_s))
-        self.bus.add_landing(landing_event(call, landing.time, stop_to_call_s))
+        # Where it stopped, in court metres, is only for the match history and report.
+        spot_m = pixel_to_court(self.referee.homography, landing.spot)
+        self.bus.add_landing(landing_event(call, landing.time, stop_to_call_s, spot_m))
 
     def current_window_size(self):
         """The camera window's picture area in points, after any dragging."""
