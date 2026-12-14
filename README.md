@@ -124,3 +124,75 @@ It's saved as `models/shuttle-<run>.pt`. `models/shuttle.pt` is never replaced a
 1. Detector: frames per second, shuttles found, shuttles ignored (in hands, too far outside).
 2. Game service: calls made, IN vs OUT, time from stop to call.
 3. Scoreboard server: phones connected.
+
+## 🤖 Milestone 8: Rules Assistant, Match History, gRPC and Kubernetes
+
+The phone page can now answer rules questions from the official rulebook and shows a match report after each game. Every match is saved in DynamoDB, the services talk over gRPC, and everything in Docker can run in Kubernetes instead. Scoring is the same as Milestone 7: landings still go from the detector to the game service through Redis, and the landing, IN/OUT and timing rules are unchanged.
+
+### Run a game
+
+Same as before:
+
+```bash
+python run_game.py --upload
+```
+
+1. When the game ends with Esc (or a replay ends), the match is saved to DynamoDB and the phone shows the match report. Press Enter in the terminal when you're done to stop everything.
+2. Add `--no-dashboard` to skip Prometheus and Grafana if the Mac slows down.
+3. Add `--k8s` to run the services in a local Kubernetes cluster instead of Docker Compose.
+
+### Rulebook assistant (LLM with RAG)
+
+1. Put the BWF Laws of Badminton PDF in `rules/`. Git ignores it.
+2. The first time, the PDF is split into chunks, each tagged with its law number, and a free local model (BAAI/bge-small-en-v1.5) turns them into embeddings, saved in `rules/index/`.
+3. For each question, the closest chunks are found and only those are sent to the Claude API, which answers from them and quotes the law it used.
+4. If the rulebook doesn't cover it, or Claude names a law it wasn't given, the answer is "The rulebook doesn't cover this" instead of a guess.
+
+Ask from the phone page's "Ask the rules" box during a game, or from the terminal:
+
+```bash
+python run_rules.py "I smashed, then my racket hit the net. Is it my point?"
+```
+
+The API key is read from `ANTHROPIC_API_KEY`, exported or in a `.env` file in the project folder. Git ignores `.env`.
+
+### Match report
+
+After a game ends, the phone page shows:
+
+1. Points won by each player.
+2. Points won by landing IN, and points lost by hitting OUT.
+3. OUT shots per player and which line they went past.
+4. The longest run of points in a row.
+5. A court map with every landing as a dot: green for IN, red for OUT.
+6. A short AI summary written only from the stats. If it has any number that isn't in the stats, a plain summary is shown instead.
+
+### Match history in DynamoDB
+
+Each match is saved with its date, final score, winner, every call (who won the rally, IN or OUT, which half, where it landed, and which line if OUT) and the S3 path of the recording if it was uploaded. Replays are saved too, marked REPLAY. The table is in `terraform/dynamodb.tf`, in us-east-2, with on-demand billing.
+
+```bash
+python run_history.py
+```
+
+### gRPC
+
+All messages are in `proto/`. `proto/generate.sh` remakes the code.
+
+1. Game service (Python) to match history service (Go): save a match.
+2. Scoreboard server (Go) to rules service (Python): rules questions and match reports.
+3. Detector to game service: still Redis, because it decides the score.
+
+### Kubernetes
+
+`python run_game.py --k8s` makes a local kind cluster and runs Redis, the Go scoreboard, the Go match history service, the rules service, Prometheus and Grafana in it (`k8s/`). The detector and game service stay on the Mac for the camera, the windows and the voice. The cluster is deleted when the game ends, so it only uses memory during a game. Without `--k8s`, everything runs in Docker Compose like before.
+
+### Tests
+
+The match history tests use DynamoDB Local in Docker, never the real AWS account:
+
+```bash
+docker run -d -p 8000:8000 amazon/dynamodb-local
+```
+
+CI runs it too, with the Go tests of both Go services.
