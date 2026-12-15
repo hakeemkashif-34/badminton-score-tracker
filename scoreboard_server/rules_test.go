@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -346,16 +347,79 @@ func TestReportOrderIsMapThenStatsThenSummary(t *testing.T) {
 
 func TestReportStatsAreWordedForEachPlayer(t *testing.T) {
 	html := phonePage(t)
-	mustHave(t, html, "Points won", "by landing it IN", "because the other player hit it OUT",
-		"Points lost by hitting it OUT", "Longest run of points in a row")
+	mustHave(t, html, `"Points won"`, `"by landing it IN"`, `"because the opponent hit it OUT"`,
+		`"Points lost"`, `"by hitting it out of bounds"`, `"because the opponent landed it IN on your side"`,
+		`"Longest streak of points"`)
+	mustNotHave(t, html, "because the other player hit it OUT", "Points lost by hitting it OUT",
+		"Longest run of points in a row")
 }
 
-func TestSummaryHasAPlainHeading(t *testing.T) {
+func TestSummaryHeadingSaysAIOnlyWhenClaudeWroteIt(t *testing.T) {
 	html := phonePage(t)
-	mustHave(t, html, ">Summary<")
-	mustNotHave(t, html, "written from the stats", "summary_from_ai")
+	mustHave(t, html, `id="report-summary-heading"`, `"AI Summary"`, "summary_from_ai")
+	mustNotHave(t, html, "written from the stats")
 }
 
 func TestCourtMapLabelsEachHalfInBold(t *testing.T) {
 	mustHave(t, phonePage(t), `"font-weight": 700`, "PLAYER A", "PLAYER B")
+}
+
+func TestCourtMapIsSidewaysWithNoCameraSideLabel(t *testing.T) {
+	html := phonePage(t)
+	mustNotHave(t, html, "camera side")
+	box := regexp.MustCompile(`id="court-map" viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"`).FindStringSubmatch(html)
+	if box == nil {
+		t.Fatal("no viewBox on the court map")
+	}
+	width, _ := strconv.ParseFloat(box[3], 64)
+	height, _ := strconv.ParseFloat(box[4], 64)
+	if width <= height {
+		t.Errorf("the map is %v wide and %v tall: not sideways", width, height)
+	}
+}
+
+// cssRule is the body of one CSS rule on the page, such as ".ask".
+func cssRule(t *testing.T, html, selector string) string {
+	t.Helper()
+	rule := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(selector) + ` \{([^}]*)\}`).FindStringSubmatch(html)
+	if rule == nil {
+		t.Fatalf("no CSS rule for %s", selector)
+	}
+	return rule[1]
+}
+
+func TestRulesBoxOpensAtTheBottomWithoutCoveringTheScores(t *testing.T) {
+	html := phonePage(t)
+	// Not laid over the page: it takes its own space, and the scores shrink to make room.
+	for _, selector := range []string{".ask", ".rules-button"} {
+		if strings.Contains(cssRule(t, html, selector), "position: fixed") {
+			t.Errorf("%s is laid over the scores", selector)
+		}
+	}
+	message := strings.Index(html, `id="message"`)
+	ask := strings.Index(html, `id="ask"`)
+	button := strings.Index(html, `id="rules-button"`)
+	if !(message < ask && ask < button) {
+		t.Errorf("order: message %d, rules box %d, Rules button %d", message, ask, button)
+	}
+	mustHave(t, html, "container-type: size")  // the scores fit whatever room is left
+}
+
+func TestServeMessageStaysOnOneLine(t *testing.T) {
+	html := phonePage(t)
+	if !strings.Contains(cssRule(t, html, ".message"), "white-space: nowrap") {
+		t.Error("the serve message can wrap")
+	}
+	mustHave(t, html, "function fitMessage", "fitMessage(")
+}
+
+func TestLiveLabelLooksLikeTheRulesButton(t *testing.T) {
+	html := phonePage(t)
+	if !regexp.MustCompile(`class="[^"]*\bpill\b[^"]*" id="game-label"`).MatchString(html) {
+		t.Error("the LIVE / REPLAY label isn't a pill like the Rules button")
+	}
+	if !regexp.MustCompile(`class="[^"]*\bpill\b[^"]*" id="rules-button"`).MatchString(html) {
+		t.Error("the Rules button isn't a pill")
+	}
+	mustNotHave(t, cssRule(t, html, ".game-label"), "var(--muted)")
 }

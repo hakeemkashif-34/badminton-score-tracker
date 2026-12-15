@@ -36,11 +36,11 @@ def test_terminal_calls_esc_end_game():
 
 
 def test_report_message_says_the_game_ended_and_where_the_report_is():
-    message = report_message("192.168.1.23")
+    message = report_message("http://badminton.local")
 
     assert message.startswith("End game:")
     assert "View Report" in message
-    assert "http://192.168.1.23:8080" in message
+    assert "http://badminton.local" in message
     assert "Enter" in message
 
 

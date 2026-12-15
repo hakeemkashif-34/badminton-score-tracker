@@ -70,7 +70,7 @@ def test_report_is_shown_after_esc_or_the_end_of_a_replay_only():
 
 
 def test_report_message_gives_the_phone_address():
-    message = report_message("192.168.1.23")
+    message = report_message("http://192.168.1.23:8080")
 
     assert "http://192.168.1.23:8080" in message
     assert "Enter" in message
