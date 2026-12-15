@@ -71,7 +71,8 @@ from badminton_tracker.referee.person_filter import HANDS_MESSAGE, PersonSchedul
 from badminton_tracker.referee.playback import PlaybackClock, detection_rate
 from badminton_tracker.referee.rally import describe_call
 from badminton_tracker.referee.reconnect import RECONNECTING_MESSAGE, Reconnector, camera_lost
-from badminton_tracker.referee.screen_split import screen_area, split_places
+from badminton_tracker.referee.screen_split import WindowPlace, screen_area, split_places
+from badminton_tracker.referee.window_placer import PLACE_TIMES_MS, mac_place, placement_line
 from badminton_tracker.referee.window_title import window_title
 from badminton_tracker.services.bus import NO_REDIS_MESSAGE
 from badminton_tracker.services.events import KEYS, SCORE_KEY, key_event, landing_event
@@ -88,8 +89,6 @@ TEXT_THICKNESS = 3
 COURT_LINE_SCREEN_PX = 2.5
 # Wait for macOS to finish leaving full screen before placing the windows.
 LEAVE_FULL_SCREEN_MS = 700
-# Place the camera window again once it shows a frame, in case macOS moved it when it opened.
-PLACE_AGAIN_MS = 800
 TOSS_RESULT_SECONDS = 4
 SENDER = "detector"
 PAUSED_TICK_MS = 30
@@ -247,7 +246,7 @@ class DetectorApp:
         self.camera_shown = False
         self.camera_place, _ = self.split_places()
         self.window_size = (self.camera_place.width, self.camera_place.height)
-        self.placed_again = False  # placed once more after the first frame
+        self.placing_started = False  # placed through macOS after the first frame
         # A game may already be going, if the game service started first.
         latest = bus.load(SCORE_KEY)
         if latest is not None:
@@ -265,15 +264,27 @@ class DetectorApp:
         # Drag the window to any size. The picture is padded with black to
         # the window's shape (see show), so it is never squashed.
         cv2.namedWindow(self.window, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO)
-        self.place_camera_window()
-        self.camera_shown = True
-
-    def place_camera_window(self):
-        """The left two thirds of the screen, full height."""
-        if self.full_screen or not self.running:
-            return
         cv2.resizeWindow(self.window, self.camera_place.width, self.camera_place.height)
         cv2.moveWindow(self.window, self.camera_place.x, self.camera_place.y)
+        self.camera_shown = True
+
+    def place_camera_window(self, first=False, report=False):
+        """The left two thirds of the screen, full height, through macOS when it can.
+        report: print where it is."""
+        if self.full_screen or not self.running or not self.camera_shown:
+            return
+        area = screen_area(self.root)
+        self.camera_place = split_places(area)[0]
+        place = self.camera_place
+        cv2.resizeWindow(self.window, place.width, place.height)
+        cv2.moveWindow(self.window, place.x, place.y)
+        got = mac_place(self.window, place, area, activate=first)
+        how = "macOS"
+        if got is None:  # not a Mac: OpenCV placed it
+            got = WindowPlace(*cv2.getWindowImageRect(self.window))
+            how = "OpenCV"
+        if report:
+            print(placement_line("Camera window", place, got, area, how))
 
     def run(self):
         self.root.after(1, self.tick)
@@ -344,6 +355,7 @@ class DetectorApp:
             return
         self.camera_place, _ = self.split_places()
         self.open_camera_window()
+        self.root.after(PLACE_TIMES_MS[0], lambda: self.place_camera_window(first=True))
 
     def frame_time(self):
         """Seconds. A video uses its own clock, so it scores the same
@@ -596,9 +608,13 @@ class DetectorApp:
                 label(image, text, (round(10 * ui), round(10 * ui)), size=TEXT_SIZE,
                       colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
         cv2.imshow(self.window, image)
-        if not self.placed_again:
-            self.placed_again = True
-            self.root.after(PLACE_AGAIN_MS, self.place_camera_window)
+        if not self.placing_started:
+            # Placed a few times while macOS settles, brought to the front the first time.
+            self.placing_started = True
+            last = len(PLACE_TIMES_MS) - 1
+            for number, wait_ms in enumerate(PLACE_TIMES_MS):
+                self.root.after(wait_ms, lambda first=number == 0, report=number == last:
+                                self.place_camera_window(first, report))
 
     def draw_overlay(self, image, fit, detections, court_lines_shown=True):
         """Faint person boxes, court lines, contact dot, detection box with its

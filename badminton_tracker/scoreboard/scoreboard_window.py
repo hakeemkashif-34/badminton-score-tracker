@@ -229,15 +229,17 @@ class ScoreboardWindow:
                     x = view.qr_x + column * view.square
                     y = view.qr_y + row * view.square
                     canvas.create_rectangle(x, y, x + view.square, y + view.square, fill="#000000", width=0)
-        self.draw_view_button(view.button, "Score", 0.57 * view.button.height)  # the Controls text size
+        self.draw_view_button(view.button, "Score", 0.45 * view.button.height, bright=True)
 
-    def draw_view_button(self, rect, label, font_size):
-        """The QR or Score button: a dark rounded button that switches the view."""
+    def draw_view_button(self, rect, label, font_size, bright=False):
+        """The QR or Score button: a rounded button that switches the view.
+        bright: white with dark text, so it stands out on the black QR view."""
         x1, y1, x2, y2 = (round(v) for v in rect)
-        rounded_rectangle(self.canvas, x1, y1, x2, y2, (y2 - y1) / 4, fill=theme.PANEL_FILL,
+        fill, text = ("#ffffff", "#000000") if bright else (theme.PANEL_FILL, theme.TEXT)
+        rounded_rectangle(self.canvas, x1, y1, x2, y2, (y2 - y1) / 4, fill=fill,
                           outline=theme.PANEL_BORDER, width=max(1, round(0.3 * self.unit)), tags="view_button")
         self.canvas.create_text(*rect.centre, text=label, font=theme.font(font_size, "bold"),
-                                fill=theme.TEXT, tags="view_button")
+                                fill=text, tags="view_button")
 
     def draw_panel_box(self, rect):
         rounded_rectangle(

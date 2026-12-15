@@ -3,8 +3,8 @@ opens the phone scoreboard, shown before play.
 
 The window opens on the QR view and switches to the score view by itself:
 in a live game when F flips the coin, in a replay when the first call is
-made. A Score button on the QR view and a small QR button on the score
-view switch by hand.
+made. A big Score button in the QR view's top right corner and a small
+QR button on the score view switch by hand.
 """
 
 from typing import NamedTuple
@@ -53,24 +53,27 @@ class QrViewLayout(NamedTuple):
     qr_x: float  # top-left of the QR code
     qr_y: float
     square: int  # pixels per QR square
-    button: Rect  # the Score button
+    button: Rect  # the Score button, top right
 
 
 def qr_view_layout(width, height, modules):
-    """modules: the QR code's squares across, border included."""
+    """modules: the QR code's squares across, border included. The big Score
+    button is in the top right corner, the 2 lines under it, then the code."""
     unit = min(width, height) / 100
     gap = 2 * unit
+    button_height = 9 * unit
+    button_width = min(0.34 * width, 34 * unit)
+    button = Rect(width - gap - button_width, gap, width - gap, gap + button_height)
+
     headline = WINDOW_LINES[0]
     headline_font = min(5 * unit, 0.92 * width / (CHAR_WIDTH * len(headline)))
     scan_font = 0.75 * headline_font
-    headline_y = 3 * gap + headline_font / 2
+    headline_y = button.y2 + 2 * gap + headline_font / 2
     scan_y = headline_y + headline_font / 2 + gap + scan_font / 2
     qr_top = scan_y + scan_font / 2 + 2 * gap
 
-    button_height = 4.2 * unit
-    button = Rect(width - gap - 18 * unit, height - gap - button_height, width - gap, height - gap)
-    room = button.y1 - gap - qr_top
-    square = max(1, int(min(0.88 * width, room) // modules))
+    room = height - gap - qr_top
+    square = max(1, int(min(0.68 * width, room) // modules))
     size = square * modules
     qr_x = round((width - size) / 2)
     qr_y = qr_top + max(0, (room - size) / 2) / 2  # a little lower when there is spare room

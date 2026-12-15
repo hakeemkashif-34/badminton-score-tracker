@@ -21,12 +21,15 @@ class WindowPlace(NamedTuple):
 
 class ScreenArea(NamedTuple):
     """The part of the screen windows can use, from the top-left. title_bar
-    is the height of a window's title bar."""
+    is the height of a window's title bar. screen_width and screen_height
+    are the whole screen, menu bar and Dock included."""
     x: int
     y: int
     width: int
     height: int
     title_bar: int
+    screen_width: int = 0
+    screen_height: int = 0
 
 
 def split_screen(screen_width, screen_height):
@@ -46,8 +49,8 @@ def split_places(area):
 
 
 def _mac_screen():
-    """(x, y, width, height, title bar) of the main screen's usable area,
-    measured from the top-left, or None when not on a Mac."""
+    """(x, y, width, height, title bar, screen width, screen height) of the
+    main screen's usable area, measured from the top-left, or None when not on a Mac."""
     try:
         from AppKit import NSMakeRect, NSScreen, NSWindow, NSWindowStyleMaskTitled
     except ImportError:
@@ -60,7 +63,7 @@ def _mac_screen():
     title_bar = NSWindow.frameRectForContentRect_styleMask_(
         NSMakeRect(0, 0, content, content), NSWindowStyleMaskTitled).size.height - content
     return (round(usable.origin.x), round(top), round(usable.size.width), round(usable.size.height),
-            round(title_bar))
+            round(title_bar), round(full.size.width), round(full.size.height))
 
 
 def screen_area(root, mac_screen=_mac_screen):
@@ -73,4 +76,4 @@ def screen_area(root, mac_screen=_mac_screen):
         return ScreenArea(*mac)
     width = root.winfo_screenwidth()
     height = min(root.winfo_screenheight(), root.wm_maxsize()[1])
-    return ScreenArea(0, 0, width, height, 0)
+    return ScreenArea(0, 0, width, height, 0, width, root.winfo_screenheight())

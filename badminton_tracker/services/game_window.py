@@ -21,7 +21,8 @@ import random
 import redis
 
 from badminton_tracker.referee.game_keys import SHARED_KEYS, game_controls
-from badminton_tracker.referee.screen_split import screen_area, split_places
+from badminton_tracker.referee.screen_split import WindowPlace, screen_area, split_places
+from badminton_tracker.referee.window_placer import PLACE_TIMES_MS, mac_place, placement_line
 from badminton_tracker.scoreboard import theme
 from badminton_tracker.scoreboard.announcer import Announcer
 from badminton_tracker.scoreboard.layout import game_label
@@ -35,8 +36,6 @@ SENDER = "game"
 POLL_MS = 10
 # Wait for macOS to finish leaving full screen before placing the window.
 LEAVE_FULL_SCREEN_MS = 700
-# Place the window again once it is on screen, in case macOS moved it when it opened.
-PLACE_AGAIN_MS = 800
 
 
 class ScoreboardView:
@@ -108,8 +107,32 @@ class GameWindow:
     def run(self):
         self.service.start()
         self.root.after(POLL_MS, self.poll)
-        self.root.after(PLACE_AGAIN_MS, self.restore_split)
+        # Placed a few times while macOS settles, brought to the front the first time.
+        last = len(PLACE_TIMES_MS) - 1
+        for number, wait_ms in enumerate(PLACE_TIMES_MS):
+            self.root.after(wait_ms, lambda first=number == 0, report=number == last: self.place_window(first, report))
         self.root.mainloop()
+
+    def place_window(self, first=False, report=False):
+        """The right third of the screen, full height. report: print where it is."""
+        if self.full_screen or not self.running:
+            return
+        area = screen_area(self.root)
+        place = split_places(area)[1]
+        self.root.geometry(f"{place.width}x{place.height}+{place.x}+{place.y}")
+        if first:
+            self.root.deiconify()
+            self.root.lift()
+            self.root.focus_force()
+        got = mac_place(self.root.title(), place, area, activate=first)
+        how = "macOS"
+        if got is None:  # not a Mac: Tk placed it
+            self.root.update_idletasks()
+            got = WindowPlace(self.root.winfo_x(), self.root.winfo_y(),
+                              self.root.winfo_width(), self.root.winfo_height())
+            how = "Tk"
+        if report:
+            print(placement_line("Scoreboard window", place, got, area, how))
 
     def quit(self):
         """Esc or closing the window: the match is saved and the phones show
@@ -148,10 +171,7 @@ class GameWindow:
             self.root.after(LEAVE_FULL_SCREEN_MS, self.restore_split)
 
     def restore_split(self):
-        if self.full_screen or not self.running:
-            return
-        x, y, width, height = self.split_place()
-        self.root.geometry(f"{width}x{height}+{x}+{y}")
+        self.place_window()
 
     def poll(self):
         """Landing events and keys from the detector."""
