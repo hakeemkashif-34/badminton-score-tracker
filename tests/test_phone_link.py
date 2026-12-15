@@ -1,5 +1,4 @@
-"""The start-up window on the Mac: the link to open on the phone, a QR code,
-and what the phone can do.
+"""The start-up window on the Mac: 2 short lines and a big QR code, nothing else.
 
 The link is http://badminton.local, published with Bonjour (mDNS) so
 iPhones can open it, on port 80. If Bonjour doesn't work, the link is the
@@ -15,11 +14,11 @@ import yaml
 
 from badminton_tracker.phone_link.bonjour import NAME, advertise
 from badminton_tracker.phone_link.links import (
-    HEADLINE,
-    WHAT_YOU_CAN_DO,
+    QR_PIXELS,
     phone_links,
     port_is_free,
     qr_matrix,
+    qr_square,
     window_text,
 )
 from run_game import FOLDER, compose_files, link_window_command, report_message, start_link_window
@@ -55,22 +54,17 @@ def test_without_a_network_the_link_is_localhost():
     assert links.qr == "http://localhost:8080"
 
 
-def test_the_window_says_what_to_do():
-    text = window_text(phone_links("192.168.1.23", bonjour=True, port_80=True))
-
-    assert text[0] == "Open this on your phone to watch the score live" == HEADLINE
-    assert "http://badminton.local" in text
-    assert "If that doesn't open, use http://192.168.1.23:8080" in text
-    assert "What you can do on the phone:" in text
-    assert text[-3:] == ["1. Watch the score live", "2. Ask any rules question mid-game",
-                         "3. Get a match report after the game"]
-    assert len(WHAT_YOU_CAN_DO) == 3
+def test_the_window_has_only_two_lines_and_the_qr_code():
+    assert window_text() == ["Follow the game live on your phone 📱", "Scan the QR code below"]
 
 
-def test_no_fallback_line_when_the_link_is_the_ip_address():
-    text = window_text(phone_links("192.168.1.23", bonjour=False, port_80=True))
+def test_the_qr_code_is_big():
+    matrix = qr_matrix("http://192.168.1.23:8080")
 
-    assert not any("doesn't open" in line for line in text)
+    square = qr_square(matrix)
+
+    assert len(matrix) * square >= 300
+    assert len(matrix) * square <= QR_PIXELS
 
 
 def test_qr_code_has_a_white_border_round_it():
@@ -156,9 +150,8 @@ def test_the_window_is_its_own_program_so_closing_it_doesnt_stop_the_game():
 
     command = link_window_command(links)
 
-    assert command[:3] == [sys.executable, "-m", "badminton_tracker.phone_link.window"]
-    assert "http://badminton.local" in command
-    assert "http://192.168.1.23:8080" in command
+    # Only the QR code's link: the window shows no link as text.
+    assert command == [sys.executable, "-m", "badminton_tracker.phone_link.window", "--qr", "http://192.168.1.23:8080"]
 
 
 def test_the_window_is_started_without_waiting_for_it():
