@@ -4,6 +4,24 @@
 
 An iPhone watches a singles game, the laptop decides who won each rally, then tracks the score and who serves from which side.
 
+## 🎬 Demo
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/8b7e314c-0464-4694-a0a1-1476d79fc3c5" width="420" alt="The start-up window on the Mac with the QR code">
+</p>
+<p align="center"><em>The start-up window on the Mac: scan it to follow the game live on your phone.</em></p>
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/778c57a6-5634-4483-a8ea-3d287ce4e5e4" width="280" alt="The phone scoreboard after the game ended">
+</p>
+<p align="center"><em>The phone scoreboard after the game ended: the final score, with the View Report button.</em></p>
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/09bdc095-541f-4041-b735-6471a3983198" width="280" alt="The match report, first page">
+  <img src="https://github.com/user-attachments/assets/c0995a09-42d1-441a-9065-2137ba7b076d" width="280" alt="The match report, second page">
+</p>
+<p align="center"><em>The match report: the court map of every landing, each player's points won and lost, longest streak, and the AI summary.</em></p>
+
 ## 🔢 Milestone 1: Scoreboard
 
 The scoring and serving rules, built test-first, plus a scoreboard that speaks the score out loud and highlights which side is serving. A game now starts with a coin toss for who serves first, and the scoreboard can sit beside the camera or fill the screen. The video shows a full game to 21.
