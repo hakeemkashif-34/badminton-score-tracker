@@ -75,7 +75,7 @@ from badminton_tracker.referee.screen_split import WindowPlace, screen_area, spl
 from badminton_tracker.referee.window_placer import PLACE_TIMES_MS, mac_place, placement_line
 from badminton_tracker.referee.window_title import window_title
 from badminton_tracker.services.bus import NO_REDIS_MESSAGE
-from badminton_tracker.services.events import KEYS, SCORE_KEY, key_event, landing_event
+from badminton_tracker.services.events import CAMERA_SHOWN, KEYS, SCORE_KEY, key_event, landing_event
 from badminton_tracker.services.score_follower import ScoreFollower
 
 CALIBRATE_WINDOW = "Calibrate the court"
@@ -609,12 +609,18 @@ class DetectorApp:
                       colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
         cv2.imshow(self.window, image)
         if not self.placing_started:
-            # Placed a few times while macOS settles, brought to the front the first time.
-            self.placing_started = True
-            last = len(PLACE_TIMES_MS) - 1
-            for number, wait_ms in enumerate(PLACE_TIMES_MS):
-                self.root.after(wait_ms, lambda first=number == 0, report=number == last:
-                                self.place_camera_window(first, report))
+            self.camera_window_opened()
+
+    def camera_window_opened(self):
+        """After the first frame: places the camera window a few times while
+        macOS settles, and tells the game service, so its scoreboard window
+        comes to the front next to it."""
+        self.placing_started = True
+        last = len(PLACE_TIMES_MS) - 1
+        for number, wait_ms in enumerate(PLACE_TIMES_MS):
+            self.root.after(wait_ms, lambda first=number == 0, report=number == last:
+                            self.place_camera_window(first, report))
+        self.bus.publish(KEYS, key_event(CAMERA_SHOWN, SENDER))
 
     def draw_overlay(self, image, fit, detections, court_lines_shown=True):
         """Faint person boxes, court lines, contact dot, detection box with its

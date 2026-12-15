@@ -22,14 +22,14 @@ import redis
 
 from badminton_tracker.referee.game_keys import SHARED_KEYS, game_controls
 from badminton_tracker.referee.screen_split import WindowPlace, screen_area, split_places
-from badminton_tracker.referee.window_placer import PLACE_TIMES_MS, mac_place, placement_line
+from badminton_tracker.referee.window_placer import PLACE_TIMES_MS, mac_bring_to_front, mac_place, placement_line
 from badminton_tracker.scoreboard import theme
 from badminton_tracker.scoreboard.announcer import Announcer
 from badminton_tracker.scoreboard.layout import game_label
 from badminton_tracker.scoreboard.qr_view import ViewSwitch
 from badminton_tracker.scoreboard.scoreboard_window import ScoreboardWindow
 from badminton_tracker.services.bus import NO_REDIS_MESSAGE
-from badminton_tracker.services.events import KEYS, key_event
+from badminton_tracker.services.events import CAMERA_SHOWN, KEYS, key_event
 from badminton_tracker.services.game_service import GameService
 
 SENDER = "game"
@@ -147,6 +147,9 @@ class GameWindow:
             self.root.destroy()
 
     def handle_key(self, key, from_other=False):
+        if key == CAMERA_SHOWN:
+            self.keep_in_front()
+            return
         if key in SHARED_KEYS and not from_other:
             self.bus.publish(KEYS, key_event(key, SENDER))
         self.views.on_key(key)  # F: the coin toss shows the score
@@ -159,6 +162,15 @@ class GameWindow:
             self.scoreboard.toggle_controls()
         else:
             self.service.handle_key(key)
+
+    def keep_in_front(self, bring_to_front=mac_bring_to_front):
+        """The camera window just showed: the scoreboard window comes to the
+        front and stays on top for the rest of the game, so the camera window
+        can't cover it."""
+        self.root.deiconify()
+        self.root.lift()
+        self.root.attributes("-topmost", True)
+        bring_to_front(self.root.title())
 
     def toggle_full_screen(self):
         """V: full-screen scoreboard (the detector hides its camera window), or back to the split."""

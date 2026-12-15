@@ -56,6 +56,22 @@ def mac_place(title, place, area, activate, appkit=_appkit):
     return WindowPlace(round(frame.origin.x), round(top), round(inside.size.width), round(inside.size.height))
 
 
+def mac_bring_to_front(title, appkit=_appkit):
+    """Brings this program and its window called title to the front.
+    False off a Mac or if the window isn't found."""
+    if callable(appkit):
+        appkit = appkit()
+    if appkit is None:
+        return False
+    window = next((w for w in appkit.NSApplication.sharedApplication().windows() if w.title() == title), None)
+    if window is None:
+        return False
+    appkit.NSRunningApplication.currentApplication().activateWithOptions_(
+        appkit.NSApplicationActivateIgnoringOtherApps)
+    window.orderFrontRegardless()
+    return True
+
+
 def _where(place):
     return f"x={place.x} y={place.y} width={place.width} height={place.height}"
 

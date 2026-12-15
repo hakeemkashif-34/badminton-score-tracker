@@ -26,6 +26,9 @@ from badminton_tracker.rules.singles_game import Player, SinglesGame
 LANDINGS = "badminton:landings"  # a stream
 SCORES = "badminton:scores"
 KEYS = "badminton:keys"
+# Sent on KEYS by the detector when its camera window first shows, so the
+# scoreboard window can come to the front. Not a game key.
+CAMERA_SHOWN = "camera_shown"
 
 GAME_KEY = "badminton:game"
 SCORE_KEY = "badminton:score"
