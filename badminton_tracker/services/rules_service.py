@@ -48,7 +48,7 @@ class RulesService(rules_pb2_grpc.RulesServicer):
             return rules_pb2.AskReply(found=False, answer=self.missing_reason)
         answer = self.assistant.ask(request.question)
         print(f"Rules question: {request.question!r} -> {'found' if answer.found else 'not found'}")
-        return rules_pb2.AskReply(found=answer.found, answer=answer.answer, laws=answer.laws)
+        return rules_pb2.AskReply(found=answer.found, answer=answer.answer, why=answer.why, laws=answer.laws)
 
     def MatchReport(self, request, context):
         stats = match_stats(match_from_proto(request.match))

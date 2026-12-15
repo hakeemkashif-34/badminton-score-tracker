@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from badminton_tracker.protos import match_pb2 as match__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0brules.proto\x12\tbadminton\x1a\x0bmatch.proto\"\x1e\n\nAskRequest\x12\x10\n\x08question\x18\x01 \x01(\t\"7\n\x08\x41skReply\x12\r\n\x05\x66ound\x18\x01 \x01(\x08\x12\x0e\n\x06\x61nswer\x18\x02 \x01(\t\x12\x0c\n\x04laws\x18\x03 \x03(\t\"5\n\x12MatchReportRequest\x12\x1f\n\x05match\x18\x01 \x01(\x0b\x32\x10.badminton.Match\":\n\x10MatchReportReply\x12&\n\x06report\x18\x01 \x01(\x0b\x32\x16.badminton.MatchReport\"\xb7\x02\n\x0bMatchReport\x12\x0c\n\x04\x64\x61te\x18\x01 \x01(\t\x12\x0e\n\x06replay\x18\x02 \x01(\x08\x12\x0f\n\x07score_a\x18\x03 \x01(\x05\x12\x0f\n\x07score_b\x18\x04 \x01(\x05\x12\x0e\n\x06winner\x18\x05 \x01(\t\x12\x0f\n\x07rallies\x18\x06 \x01(\x05\x12(\n\x08player_a\x18\x07 \x01(\x0b\x32\x16.badminton.PlayerStats\x12(\n\x08player_b\x18\x08 \x01(\x0b\x32\x16.badminton.PlayerStats\x12#\n\x0blongest_run\x18\t \x01(\x0b\x32\x0e.badminton.Run\x12$\n\x08landings\x18\n \x03(\x0b\x32\x12.badminton.Landing\x12\x0f\n\x07summary\x18\x0b \x01(\t\x12\x17\n\x0fsummary_from_ai\x18\x0c \x01(\x08\"\xf0\x01\n\x0bPlayerStats\x12\x0e\n\x06points\x18\x01 \x01(\x05\x12\x19\n\x11won_by_landing_in\x18\x02 \x01(\x05\x12\x1b\n\x13won_by_opponent_out\x18\x03 \x01(\x05\x12\x1b\n\x13lost_by_hitting_out\x18\x04 \x01(\x05\x12\x12\n\nwon_by_key\x18\x05 \x01(\x05\x12\x37\n\tout_lines\x18\x06 \x03(\x0b\x32$.badminton.PlayerStats.OutLinesEntry\x1a/\n\rOutLinesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\x05:\x02\x38\x01\"%\n\x03Run\x12\x0e\n\x06player\x18\x01 \x01(\t\x12\x0e\n\x06points\x18\x02 \x01(\x05\"?\n\x07Landing\x12\x0b\n\x03x_m\x18\x01 \x01(\x01\x12\x0b\n\x03y_m\x18\x02 \x01(\x01\x12\x0c\n\x04\x63\x61ll\x18\x03 \x01(\t\x12\x0c\n\x04side\x18\x04 \x01(\t2\x85\x01\n\x05Rules\x12\x31\n\x03\x41sk\x12\x15.badminton.AskRequest\x1a\x13.badminton.AskReply\x12I\n\x0bMatchReport\x12\x1d.badminton.MatchReportRequest\x1a\x1b.badminton.MatchReportReplyb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0brules.proto\x12\tbadminton\x1a\x0bmatch.proto\"\x1e\n\nAskRequest\x12\x10\n\x08question\x18\x01 \x01(\t\"D\n\x08\x41skReply\x12\r\n\x05\x66ound\x18\x01 \x01(\x08\x12\x0e\n\x06\x61nswer\x18\x02 \x01(\t\x12\x0c\n\x04laws\x18\x03 \x03(\t\x12\x0b\n\x03why\x18\x04 \x01(\t\"5\n\x12MatchReportRequest\x12\x1f\n\x05match\x18\x01 \x01(\x0b\x32\x10.badminton.Match\":\n\x10MatchReportReply\x12&\n\x06report\x18\x01 \x01(\x0b\x32\x16.badminton.MatchReport\"\xb7\x02\n\x0bMatchReport\x12\x0c\n\x04\x64\x61te\x18\x01 \x01(\t\x12\x0e\n\x06replay\x18\x02 \x01(\x08\x12\x0f\n\x07score_a\x18\x03 \x01(\x05\x12\x0f\n\x07score_b\x18\x04 \x01(\x05\x12\x0e\n\x06winner\x18\x05 \x01(\t\x12\x0f\n\x07rallies\x18\x06 \x01(\x05\x12(\n\x08player_a\x18\x07 \x01(\x0b\x32\x16.badminton.PlayerStats\x12(\n\x08player_b\x18\x08 \x01(\x0b\x32\x16.badminton.PlayerStats\x12#\n\x0blongest_run\x18\t \x01(\x0b\x32\x0e.badminton.Run\x12$\n\x08landings\x18\n \x03(\x0b\x32\x12.badminton.Landing\x12\x0f\n\x07summary\x18\x0b \x01(\t\x12\x17\n\x0fsummary_from_ai\x18\x0c \x01(\x08\"\x85\x02\n\x0bPlayerStats\x12\x0e\n\x06points\x18\x01 \x01(\x05\x12\x19\n\x11won_by_landing_in\x18\x02 \x01(\x05\x12\x1b\n\x13won_by_opponent_out\x18\x03 \x01(\x05\x12\x1b\n\x13lost_by_hitting_out\x18\x04 \x01(\x05\x12\x12\n\nwon_by_key\x18\x05 \x01(\x05\x12\x37\n\tout_lines\x18\x06 \x03(\x0b\x32$.badminton.PlayerStats.OutLinesEntry\x12\x13\n\x0blongest_run\x18\x07 \x01(\x05\x1a/\n\rOutLinesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\x05:\x02\x38\x01\"%\n\x03Run\x12\x0e\n\x06player\x18\x01 \x01(\t\x12\x0e\n\x06points\x18\x02 \x01(\x05\"?\n\x07Landing\x12\x0b\n\x03x_m\x18\x01 \x01(\x01\x12\x0b\n\x03y_m\x18\x02 \x01(\x01\x12\x0c\n\x04\x63\x61ll\x18\x03 \x01(\t\x12\x0c\n\x04side\x18\x04 \x01(\t2\x85\x01\n\x05Rules\x12\x31\n\x03\x41sk\x12\x15.badminton.AskRequest\x1a\x13.badminton.AskReply\x12I\n\x0bMatchReport\x12\x1d.badminton.MatchReportRequest\x1a\x1b.badminton.MatchReportReplyb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -37,21 +37,21 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_ASKREQUEST']._serialized_start=39
   _globals['_ASKREQUEST']._serialized_end=69
   _globals['_ASKREPLY']._serialized_start=71
-  _globals['_ASKREPLY']._serialized_end=126
-  _globals['_MATCHREPORTREQUEST']._serialized_start=128
-  _globals['_MATCHREPORTREQUEST']._serialized_end=181
-  _globals['_MATCHREPORTREPLY']._serialized_start=183
-  _globals['_MATCHREPORTREPLY']._serialized_end=241
-  _globals['_MATCHREPORT']._serialized_start=244
-  _globals['_MATCHREPORT']._serialized_end=555
-  _globals['_PLAYERSTATS']._serialized_start=558
-  _globals['_PLAYERSTATS']._serialized_end=798
-  _globals['_PLAYERSTATS_OUTLINESENTRY']._serialized_start=751
-  _globals['_PLAYERSTATS_OUTLINESENTRY']._serialized_end=798
-  _globals['_RUN']._serialized_start=800
-  _globals['_RUN']._serialized_end=837
-  _globals['_LANDING']._serialized_start=839
-  _globals['_LANDING']._serialized_end=902
-  _globals['_RULES']._serialized_start=905
-  _globals['_RULES']._serialized_end=1038
+  _globals['_ASKREPLY']._serialized_end=139
+  _globals['_MATCHREPORTREQUEST']._serialized_start=141
+  _globals['_MATCHREPORTREQUEST']._serialized_end=194
+  _globals['_MATCHREPORTREPLY']._serialized_start=196
+  _globals['_MATCHREPORTREPLY']._serialized_end=254
+  _globals['_MATCHREPORT']._serialized_start=257
+  _globals['_MATCHREPORT']._serialized_end=568
+  _globals['_PLAYERSTATS']._serialized_start=571
+  _globals['_PLAYERSTATS']._serialized_end=832
+  _globals['_PLAYERSTATS_OUTLINESENTRY']._serialized_start=785
+  _globals['_PLAYERSTATS_OUTLINESENTRY']._serialized_end=832
+  _globals['_RUN']._serialized_start=834
+  _globals['_RUN']._serialized_end=871
+  _globals['_LANDING']._serialized_start=873
+  _globals['_LANDING']._serialized_end=936
+  _globals['_RULES']._serialized_start=939
+  _globals['_RULES']._serialized_end=1072
 # @@protoc_insertion_point(module_scope)

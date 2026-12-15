@@ -15,9 +15,11 @@ the recording's S3 path to the saved match. Off by default.
 With --k8s, the services in Docker run in Kubernetes (kind) instead.
 With --no-dashboard, Prometheus and Grafana aren't started.
 
-Esc in either window ends the game, and so does the end of a --video
-replay: the match is saved to the match history, and the phone shows the
-match report until you press Enter here, which stops everything.
+Esc (End game) in either window ends the game, and so does the end of a
+--video replay: the match is saved to the match history, and the phone
+shows a View Report button until you press Enter here, which stops
+everything. Keys pressed before that message are ignored, so an early
+Enter can't skip the report.
 A replay starts by itself with Player A serving: no coin toss.
 If the game service stops on its own, it is started again and picks up
 the same score from Redis.
@@ -88,13 +90,31 @@ def phone_url(host_ip):
     return f"http://{host_ip or 'localhost'}:{PHONE_PORT}"
 
 
+END_GAME_MESSAGE = "Esc = End game, in either window: saves the match and shows the report on the phone."
+
+
 def report_message(host_ip):
-    return (f"Match report: it's on the phone scoreboard, {phone_url(host_ip)}\n"
+    return ("End game: the match is saved.\n"
+            f"Match report: tap View Report on the phone scoreboard, {phone_url(host_ip)}\n"
             "Press Enter here when you're done to stop everything.")
 
 
-def wait_for_enter(prompt, read=input):
-    """Waits for Enter. Ctrl+C or a closed terminal stop waiting too."""
+def flush_typed_keys(fd=None):
+    """Throws away keys typed into the terminal before now, such as an Enter
+    pressed during the game. Does nothing if it isn't a terminal."""
+    try:
+        import termios
+    except ImportError:
+        return  # Windows
+    try:
+        termios.tcflush(sys.stdin.fileno() if fd is None else fd, termios.TCIFLUSH)
+    except (OSError, ValueError, termios.error):
+        pass  # no terminal: a pipe, or pytest
+
+
+def wait_for_enter(prompt, read=input, flush=flush_typed_keys):
+    """Waits for a new Enter. Ctrl+C or a closed terminal stop waiting too."""
+    flush()
     try:
         read(prompt)
     except (KeyboardInterrupt, EOFError):
@@ -270,6 +290,7 @@ def main():
         print(f"Phone scoreboard: open {phone_url(host_ip)} on your phone")
     if options.dashboard:
         print(dashboard_message())
+    print(END_GAME_MESSAGE)
     detector_returncode = None
     try:
         detector_returncode = run_services(detector_args)

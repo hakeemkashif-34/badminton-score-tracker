@@ -137,7 +137,7 @@ Same as before:
 python run_game.py --upload
 ```
 
-1. When the game ends with Esc (or a replay ends), the match is saved to DynamoDB and the phone shows the match report. Press Enter in the terminal when you're done to stop everything.
+1. When the game ends with Esc, called "End game" in the Controls panel and the terminal (or a replay ends), the match is saved to DynamoDB and the phone shows a "View Report" button. Press Enter in the terminal when you're done to stop everything. Keys pressed before that message are ignored, so an early Enter can't skip the report.
 2. Add `--no-dashboard` to skip Prometheus and Grafana if the Mac slows down.
 3. Add `--k8s` to run the services in a local Kubernetes cluster instead of Docker Compose.
 
@@ -145,10 +145,12 @@ python run_game.py --upload
 
 1. Put the BWF Laws of Badminton PDF in `rules/`. Git ignores it.
 2. The first time, the PDF is split into chunks, each tagged with its law number, and a free local model (BAAI/bge-small-en-v1.5) turns them into embeddings, saved in `rules/index/`.
-3. For each question, the closest chunks are found and only those are sent to the Claude API, which answers from them and quotes the law it used.
+3. For each question, the closest chunks are found and only those are sent to the Claude API, which answers from them and names the law it used. The law is checked, and shown in the terminal, but not on the phone.
 4. If the rulebook doesn't cover it, or Claude names a law it wasn't given, the answer is "The rulebook doesn't cover this" instead of a guess.
 
-Ask from the phone page's "Ask the rules" box during a game, or from the terminal:
+On the phone, tap "Rules" in the bottom right corner to open the "Ask the rules" box, and tap it again to close it. Type the question, or tap the mic to ask by voice where the browser allows it (browsers only allow the mic on https pages, so on the plain http scoreboard it stays hidden). The answer is shown as Question, Answer (short and direct) and Why (1 or 2 sentences).
+
+Or ask from the terminal:
 
 ```bash
 python run_rules.py "I smashed, then my racket hit the net. Is it my point?"
@@ -158,14 +160,11 @@ The API key is read from `ANTHROPIC_API_KEY`, exported or in a `.env` file in th
 
 ### Match report
 
-After a game ends, the phone page shows:
+When a game ends, the phone page shows a "View Report" button. Tapping it shows the "🏸 Match Report" on its own, without the scoreboard, and without the final score. From top to bottom:
 
-1. Points won by each player.
-2. Points won by landing IN, and points lost by hitting OUT.
-3. OUT shots per player and which line they went past.
-4. The longest run of points in a row.
-5. A court map with every landing as a dot: green for IN, red for OUT.
-6. A short AI summary written only from the stats. If it has any number that isn't in the stats, a plain summary is shown instead.
+1. A court map with every landing as a dot, green for IN and red for OUT, with each player's half labelled.
+2. For each player: points won by landing it IN and because the other player hit it OUT, points lost by hitting it OUT, and the longest run of points in a row.
+3. A summary in plain words: close or one-sided, finished or not, the run that changed the game, and anything that stands out, like a lot of OUT shots. Claude writes it from the stats only, without the score. If it gives the score, a number that isn't in the stats, or a list of numbers, a plain summary is shown instead.
 
 ### Match history in DynamoDB
 

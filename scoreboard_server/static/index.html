@@ -16,8 +16,9 @@
   * { box-sizing: border-box; margin: 0; }
   html, body { background: #000; color: #fff; font-family: -apple-system, Helvetica, sans-serif; }
   body { padding: 4vmin; padding-top: max(4vmin, env(safe-area-inset-top)); }
-  /* The scoreboard fills the screen. The ask box and report are below it. */
-  .scoreboard { height: calc(100svh - 8vmin - 64px); min-height: 300px; display: flex; flex-direction: column; gap: 3vmin; }
+  /* The scoreboard fills the screen, with room at the bottom for the Rules button. */
+  .scoreboard { height: calc(100svh - 8vmin - 52px); min-height: 300px; display: flex; flex-direction: column; gap: 3vmin; }
+  .scoreboard[hidden] { display: none; }
   .cards { flex: 1; display: flex; gap: 3vmin; }
   .card {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -50,41 +51,95 @@
   }
   .game-label[hidden] { display: none; }
   .status { text-align: center; color: var(--muted); font-size: 3.5vmin; min-height: 1.2em; }
+  .status:empty { display: none; }
+  /* On a phone held upright, the cards go one above the other, so the scores can be bigger. */
+  @media (orientation: portrait) {
+    .cards { flex-direction: column; }
+    .points { font-size: min(50vw, 21svh); }
+  }
 
-  /* Ask the rules */
-  .ask { margin-top: 3vmin; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
-  .ask h2, .report h2 { font-size: 18px; margin-bottom: 10px; }
+  /* The Rules button, bottom right. It opens and closes the rules box. */
+  .rules-button {
+    position: fixed; right: 4vmin; bottom: max(4vmin, env(safe-area-inset-bottom)); z-index: 3;
+    font-size: 17px; font-weight: 700; padding: 11px 20px; border-radius: 99px;
+    border: 1px solid var(--border); background: #1b1b21; color: #fff;
+  }
+  .rules-button[aria-expanded="true"] { background: #fff; color: #000; }
+  .rules-button[hidden] { display: none; }
+
+  /* Ask the rules: hidden until the Rules button is tapped */
+  .ask {
+    position: fixed; left: 4vmin; right: 4vmin; z-index: 2;
+    bottom: calc(max(4vmin, env(safe-area-inset-bottom)) + 58px);
+    max-height: calc(100svh - 8vmin - 70px); overflow-y: auto;
+    background: #121217; border: 1px solid var(--border); border-radius: 18px; padding: 16px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+  }
+  .ask[hidden] { display: none; }
+  .ask h2 { font-size: 19px; margin-bottom: 12px; }
   .ask form { display: flex; gap: 8px; }
   .ask input {
-    flex: 1; min-width: 0; font-size: 16px; padding: 10px 12px; border-radius: 10px;
+    flex: 1; min-width: 0; font-size: 17px; padding: 11px 12px; border-radius: 12px;
     border: 1px solid var(--border); background: #000; color: #fff;
   }
-  .ask button, .report button {
-    font-size: 16px; font-weight: 700; padding: 10px 14px; border-radius: 10px; border: 0;
-    background: #fff; color: #000;
-  }
+  .ask button { font-size: 17px; font-weight: 700; padding: 11px 15px; border-radius: 12px; border: 0; background: #fff; color: #000; }
   .ask button:disabled { opacity: 0.5; }
-  .answer { margin-top: 12px; font-size: 16px; line-height: 1.4; white-space: pre-wrap; }
-  .answer.not-found { color: var(--muted); }
-  .laws { margin-top: 6px; font-size: 14px; color: var(--muted); }
+  .mic { width: 46px; padding: 0 !important; background: #2a2a32 !important; color: #fff !important; }
+  .mic[hidden] { display: none; }
+  .mic svg { width: 20px; height: 20px; display: block; margin: auto; }
+  .mic.listening { background: #ff4d4d !important; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255, 77, 77, 0.3); } }
+  .ask-note { margin-top: 10px; font-size: 15px; color: #c9c9d1; min-height: 0; }
+  .ask-note:empty { display: none; }
+  .result { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .result[hidden] { display: none; }
+  .result h3 { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #a8a8b3; margin-bottom: 3px; }
+  .result .question { font-size: 16px; color: #dcdce3; }
+  .result .short { font-size: 20px; font-weight: 700; line-height: 1.3; }
+  .result .short.not-found { font-size: 17px; font-weight: 400; color: #dcdce3; }
+  .result .why { font-size: 17px; line-height: 1.45; }
+  .result .part[hidden] { display: none; }
 
-  /* Match report */
-  .report { margin-top: 3vmin; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+  /* View Report: shown when the game ends */
+  .view-report {
+    align-self: center; font-size: 20px; font-weight: 700; padding: 14px 34px; border-radius: 99px; border: 0;
+    background: linear-gradient(135deg, #2ecc71, #1fa85a); color: #04140a; box-shadow: 0 6px 24px rgba(46, 204, 113, 0.35);
+  }
+  .view-report[hidden] { display: none; }
+
+  /* Match report: on its own, without the scoreboard */
+  .report { max-width: 720px; margin: 0 auto; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   .report[hidden] { display: none; }
-  .report .final { font-size: 22px; font-weight: 700; margin-bottom: 10px; }
-  .report .summary { font-size: 16px; line-height: 1.4; margin-bottom: 4px; }
-  .report .summary-source { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
-  .report table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
-  .report th, .report td { padding: 7px 4px; border-bottom: 1px solid var(--border); text-align: right; vertical-align: top; }
-  .report th:first-child, .report td:first-child { text-align: left; color: var(--muted); font-weight: 400; }
-  .report thead th.A { color: var(--a); }
-  .report thead th.B { color: var(--b); }
-  .report .run { margin: 12px 0; font-size: 15px; }
-  .report svg { width: 100%; height: auto; display: block; margin-top: 8px; }
-  .legend { display: flex; gap: 16px; justify-content: center; font-size: 13px; color: var(--muted); margin-top: 6px; }
-  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .report-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .report h1 { font-size: 26px; font-weight: 800; letter-spacing: 0.01em; }
+  .back { font-size: 16px; font-weight: 700; padding: 9px 14px; border-radius: 99px; border: 1px solid var(--border); background: #16161b; color: #fff; }
+  .report-card {
+    background: linear-gradient(180deg, #15151b, #0e0e12); border: 1px solid var(--border);
+    border-radius: 20px; padding: 16px; margin-bottom: 14px;
+  }
+  .report-card h2 { font-size: 20px; font-weight: 800; margin-bottom: 10px; }
+  .map-card { padding: 10px 6px 12px; }
+  .report svg { display: block; margin: 0 auto; width: 100%; max-width: calc(68svh * 9.18 / 18.4); height: auto; }
+  .legend { display: flex; gap: 22px; justify-content: center; font-size: 16px; font-weight: 700; color: #fff; margin-top: 6px; }
+  .legend span::before { content: ""; display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
   .legend .in::before { background: #2ecc71; }
   .legend .out::before { background: #ff4d4d; }
+  .stats { display: flex; flex-direction: column; gap: 14px; margin-bottom: 14px; }
+  .player-stats { border-top: 4px solid; margin-bottom: 0; }
+  .player-stats.A { border-top-color: var(--a); }
+  .player-stats.B { border-top-color: var(--b); }
+  .player-stats h3 { font-size: 21px; font-weight: 800; margin-bottom: 8px; }
+  .player-stats.A h3 { color: var(--a); }
+  .player-stats.B h3 { color: var(--b); }
+  .stat { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #24242b; font-size: 18px; color: #fff; }
+  .stat:last-child { border-bottom: 0; }
+  .stat b { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat.head { font-weight: 700; border-bottom: 0; padding-bottom: 2px; }
+  .stat.sub { padding-left: 16px; font-size: 17px; color: #ececf1; }
+  .stat.sub span::before { content: "• "; color: #8f8fa0; }
+  .summary-text { font-size: 18px; line-height: 1.55; color: #fff; }
+  .report-loading { font-size: 18px; color: #dcdce3; text-align: center; padding: 30px 0; }
+  .report-loading[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -103,32 +158,46 @@
     </div>
   </div>
   <div class="message" id="message">Waiting for the coin toss</div>
+  <button class="view-report" id="view-report" type="button" hidden>View Report</button>
   <div class="status" id="status">Connecting…</div>
   </main>
 
-  <section class="ask">
+  <button class="rules-button" id="rules-button" type="button" aria-controls="ask" aria-expanded="false">Rules</button>
+
+  <section class="ask" id="ask" hidden>
     <h2>Ask the rules</h2>
     <form id="ask-form">
-      <input id="question" type="text" maxlength="500" autocomplete="off" enterkeyhint="send"
-             placeholder="I smashed, then my racket hit the net. Is it my point?">
+      <input id="question" type="text" maxlength="500" autocomplete="off" enterkeyhint="send" aria-label="Your question">
+      <button class="mic" id="mic-button" type="button" aria-label="Ask by voice" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
       <button id="ask-button" type="submit">Ask</button>
     </form>
-    <div class="answer" id="answer"></div>
-    <div class="laws" id="laws"></div>
+    <div class="ask-note" id="ask-note"></div>
+    <div class="result" id="result" hidden>
+      <div class="part"><h3>Question</h3><div class="question" id="answer-question"></div></div>
+      <div class="part"><h3>Answer</h3><div class="short" id="answer-short"></div></div>
+      <div class="part" id="why-part"><h3>Why</h3><div class="why" id="answer-why"></div></div>
+    </div>
   </section>
 
   <section class="report" id="report" hidden>
-    <h2>Match report</h2>
-    <div class="final" id="report-final"></div>
-    <div class="summary" id="report-summary"></div>
-    <div class="summary-source" id="report-summary-source"></div>
-    <table>
-      <thead><tr><th></th><th class="A">Player A</th><th class="B">Player B</th></tr></thead>
-      <tbody id="report-rows"></tbody>
-    </table>
-    <div class="run" id="report-run"></div>
-    <svg id="court-map" viewBox="-1.5 -1.5 16.4 8.18" role="img" aria-label="Where every shuttle landed"></svg>
-    <div class="legend"><span class="in">IN</span><span class="out">OUT</span></div>
+    <div class="report-top">
+      <h1>🏸 Match Report</h1>
+      <button class="back" id="back-to-score" type="button">Scoreboard</button>
+    </div>
+    <div class="report-loading" id="report-loading">Getting the report…</div>
+    <div id="report-body" hidden>
+      <div class="report-card map-card">
+        <svg id="court-map" viewBox="-2 -2.5 9.18 18.4" role="img" aria-label="Where every shuttle landed"></svg>
+        <div class="legend"><span class="in">IN</span><span class="out">OUT</span></div>
+      </div>
+      <div class="stats" id="report-stats"></div>
+      <div class="report-card">
+        <h2>Summary</h2>
+        <p class="summary-text" id="report-summary"></p>
+      </div>
+    </div>
   </section>
 
 <script>
@@ -153,7 +222,7 @@
     if (event.waiting_for_toss) {
       message.textContent = "Waiting for the coin toss";
     } else if (event.cause === "end" && !event.game_over) {
-      message.textContent = "Game ended. The match report is below.";
+      message.textContent = "Game ended";
     } else if (event.game_over) {
       const loser = event.winner === "A" ? "B" : "A";
       message.textContent = `${NAMES[event.winner]} wins ${event.score[event.winner]} to ${event.score[loser]}`;
@@ -164,44 +233,126 @@
     }
   }
 
-  // ----- Ask the rules -----
+  // ----- Ask the rules: the Rules button opens and closes the box -----
 
-  document.getElementById("ask-form").addEventListener("submit", async (submit) => {
-    submit.preventDefault();
-    const input = document.getElementById("question");
+  const rulesButton = document.getElementById("rules-button");
+  const askBox = document.getElementById("ask");
+
+  function setRulesOpen(open) {
+    askBox.hidden = !open;
+    rulesButton.setAttribute("aria-expanded", String(open));
+  }
+
+  rulesButton.addEventListener("click", () => setRulesOpen(askBox.hidden));
+
+  function showAnswer(question, answer, why, found) {
+    document.getElementById("result").hidden = false;
+    document.getElementById("answer-question").textContent = question;
+    const short = document.getElementById("answer-short");
+    short.className = "short" + (found ? "" : " not-found");
+    short.textContent = answer;
+    document.getElementById("answer-why").textContent = why || "";
+    document.getElementById("why-part").hidden = !why;
+  }
+
+  async function ask(question) {
     const button = document.getElementById("ask-button");
-    const answer = document.getElementById("answer");
-    const laws = document.getElementById("laws");
-    const question = input.value.trim();
     if (!question) return;
     button.disabled = true;
-    answer.className = "answer not-found";
-    answer.textContent = "Checking the rulebook…";
-    laws.textContent = "";
+    showAnswer(question, "Checking the rulebook…", "", false);
     try {
       const response = await fetch("/api/ask", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
       });
       const body = await response.json();
       if (!response.ok) {
-        answer.textContent = body.error || "Something went wrong. Try again.";
+        showAnswer(question, body.error || "Something went wrong. Try again.", "", false);
       } else {
-        answer.className = "answer" + (body.found ? "" : " not-found");
-        answer.textContent = body.answer;
-        laws.textContent = body.found && body.laws.length ? "Law " + body.laws.join(", ") : "";
+        showAnswer(question, body.answer, body.found ? body.why : "", body.found);
       }
     } catch (error) {
-      answer.textContent = "Can't reach the scoreboard. Check the Wi-Fi and try again.";
+      showAnswer(question, "Can't reach the scoreboard. Check the Wi-Fi and try again.", "", false);
     } finally {
       button.disabled = false;
     }
+  }
+
+  document.getElementById("ask-form").addEventListener("submit", (submit) => {
+    submit.preventDefault();
+    const input = document.getElementById("question");
+    input.blur();  // closes the phone's keyboard so the answer can be seen
+    ask(input.value.trim());
   });
 
-  // ----- Match report: when someone reaches 21, and after Esc -----
+  // ----- Ask by voice: only where the browser allows speech recognition -----
+  // Browsers only allow the mic on https pages, so on http the mic button stays hidden.
+
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic = document.getElementById("mic-button");
+  const note = document.getElementById("ask-note");
+  let listening = null;
+
+  function hideMic(message) {
+    mic.hidden = true;
+    mic.classList.remove("listening");
+    note.textContent = message;
+  }
+
+  if (Recognition && window.isSecureContext) {
+    mic.hidden = false;
+    mic.addEventListener("click", () => {
+      if (listening) {
+        listening.stop();
+        return;
+      }
+      const input = document.getElementById("question");
+      const recognition = new Recognition();
+      recognition.lang = "en-CA";
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      let heard = "";
+      recognition.onstart = () => {
+        mic.classList.add("listening");
+        note.textContent = "Listening… ask your question.";
+      };
+      recognition.onresult = (event) => {
+        heard = Array.from(event.results).map((result) => result[0].transcript).join("");
+        input.value = heard;
+      };
+      recognition.onerror = (event) => {
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          hideMic("The mic is blocked here, so type your question.");
+        } else if (event.error === "no-speech") {
+          note.textContent = "Didn't hear anything. Tap the mic and try again.";
+        } else {
+          note.textContent = "Couldn't hear that. Tap the mic and try again, or type it.";
+        }
+      };
+      recognition.onend = () => {
+        listening = null;
+        mic.classList.remove("listening");
+        if (heard.trim()) {
+          note.textContent = "";
+          ask(heard.trim());
+        } else if (note.textContent.startsWith("Listening")) {
+          note.textContent = "";
+        }
+      };
+      try {
+        recognition.start();
+        listening = recognition;
+      } catch (error) {
+        hideMic("The mic isn't available here, so type your question.");
+      }
+    });
+  }
+
+  // ----- Match report: a View Report button when the game ends (at 21, and after End game) -----
 
   const COURT = { length: 13.4, width: 5.18, net: 6.7 };
   const SVG = "http://www.w3.org/2000/svg";
-  let reportShownFor = null;
+  let reportFor = null;   // which game end the report is for
+  let report = null;      // the loaded report, or null while loading
 
   function svg(name, attributes, text) {
     const element = document.createElementNS(SVG, name);
@@ -210,94 +361,133 @@
     return element;
   }
 
+  // The court stands upright on the phone, so it can be bigger: Player A's half
+  // on top, Player B's below, and the camera side on the left.
+  // A spot (x along the court, y across it, in metres) goes to the map at:
+  function at(x, y) {
+    return { left: COURT.width - y, top: x };
+  }
+
+  function courtLine(map, x1, y1, x2, y2) {
+    const from = at(x1, y1), to = at(x2, y2);
+    map.append(svg("line", { x1: from.left, y1: from.top, x2: to.left, y2: to.top, stroke: "rgba(255,255,255,0.35)", "stroke-width": 0.04 }));
+  }
+
+  function half(map, x, colour) {
+    const corner = at(x, COURT.width);
+    map.append(svg("rect", { x: corner.left, y: corner.top, width: COURT.width, height: COURT.net, fill: `color-mix(in srgb, ${colour} 16%, #0c0c0f)` }));
+  }
+
   function drawCourt(landings) {
     const map = document.getElementById("court-map");
+    const { length, width, net } = COURT;
     map.replaceChildren();
-    map.append(svg("rect", { x: 0, y: 0, width: COURT.net, height: COURT.width, fill: "color-mix(in srgb, #2F8CFF 12%, #0c0c0f)" }));
-    map.append(svg("rect", { x: COURT.net, y: 0, width: COURT.net, height: COURT.width, fill: "color-mix(in srgb, #FF8A1F 12%, #0c0c0f)" }));
-    map.append(svg("rect", { x: 0, y: 0, width: COURT.length, height: COURT.width, fill: "none", stroke: "#fff", "stroke-width": 0.06 }));
-    map.append(svg("line", { x1: COURT.net, y1: -0.3, x2: COURT.net, y2: COURT.width + 0.3, stroke: "#fff", "stroke-width": 0.1, "stroke-dasharray": "0.2 0.12" }));
-    map.append(svg("text", { x: COURT.net / 2, y: COURT.width / 2, fill: "#2F8CFF", "font-size": 0.7, "text-anchor": "middle", opacity: 0.6 }, "A"));
-    map.append(svg("text", { x: COURT.net * 1.5, y: COURT.width / 2, fill: "#FF8A1F", "font-size": 0.7, "text-anchor": "middle", opacity: 0.6 }, "B"));
-    map.append(svg("text", { x: COURT.net, y: COURT.width + 1.1, fill: "#8a8a94", "font-size": 0.42, "text-anchor": "middle" }, "camera side"));
+    half(map, 0, "#2F8CFF");
+    half(map, net, "#FF8A1F");
+    // The other court lines, faint: short service lines, centre lines, singles sidelines, long service lines.
+    for (const x of [net - 1.98, net + 1.98, 0.76, length - 0.76]) courtLine(map, x, 0, x, width);
+    courtLine(map, 0, width / 2, net - 1.98, width / 2);
+    courtLine(map, net + 1.98, width / 2, length, width / 2);
+    for (const y of [0.46, width - 0.46]) courtLine(map, 0, y, length, y);
+    map.append(svg("rect", { x: 0, y: 0, width: width, height: length, fill: "none", stroke: "#fff", "stroke-width": 0.07 }));
+    map.append(svg("line", { x1: -0.25, y1: net, x2: width + 0.25, y2: net, stroke: "#fff", "stroke-width": 0.1, "stroke-dasharray": "0.2 0.12" }));
+    // Each player's half, labelled in bold, above and below the court, clear of the dots.
+    map.append(svg("text", { x: width / 2, y: -1.65, fill: "#2F8CFF", "font-size": 0.72, "font-weight": 700, "text-anchor": "middle", "letter-spacing": 0.05 }, "PLAYER A"));
+    map.append(svg("text", { x: width / 2, y: length + 2.15, fill: "#FF8A1F", "font-size": 0.72, "font-weight": 700, "text-anchor": "middle", "letter-spacing": 0.05 }, "PLAYER B"));
+    map.append(svg("text", { x: -1.72, y: net, fill: "#a8a8b3", "font-size": 0.4, "text-anchor": "middle", transform: `rotate(-90 -1.72 ${net})` }, "camera side"));
     for (const landing of landings) {
       // Shots far outside still show, at the edge of the map.
-      const x = Math.min(Math.max(landing.x_m, -1.3), COURT.length + 1.3);
-      const y = Math.min(Math.max(landing.y_m, -1.3), COURT.width + 1.3);
-      map.append(svg("circle", { cx: x, cy: y, r: 0.17, fill: landing.call === "IN" ? "#2ecc71" : "#ff4d4d", stroke: "#000", "stroke-width": 0.03 }));
+      const x = Math.min(Math.max(landing.x_m, -1.2), length + 1.2);
+      const y = Math.min(Math.max(landing.y_m, -1.2), width + 1.2);
+      const spot = at(x, y);
+      map.append(svg("circle", { cx: spot.left, cy: spot.top, r: 0.2, fill: landing.call === "IN" ? "#2ecc71" : "#ff4d4d", stroke: "#000", "stroke-width": 0.04 }));
     }
   }
 
-  function outLines(lines) {
-    const entries = Object.entries(lines || {});
-    return entries.length ? entries.map(([line, count]) => `${line} ${count}`).join(", ") : "–";
+  function statRow(label, value, kind) {
+    const row = document.createElement("div");
+    row.className = "stat" + (kind ? " " + kind : "");
+    const name = document.createElement("span");
+    name.textContent = label;
+    row.append(name);
+    if (value !== undefined) {
+      const number = document.createElement("b");
+      number.textContent = value;
+      row.append(number);
+    }
+    return row;
   }
 
-  function showReport(report) {
-    const a = report.player_a, b = report.player_b;
-    const final = document.getElementById("report-final");
-    if (report.winner) {
-      const loser = report.winner === "A" ? "B" : "A";
-      const points = { A: report.score_a, B: report.score_b };
-      final.textContent = `${NAMES[report.winner]} won ${points[report.winner]} to ${points[loser]}`;
-    } else {
-      final.textContent = `Player A ${report.score_a}, Player B ${report.score_b}`;
-    }
-    document.getElementById("report-summary").textContent = report.summary;
-    document.getElementById("report-summary-source").textContent =
-      report.summary_from_ai ? "AI summary, written from the stats below" : "Summary";
-    const rows = [
-      ["Points won", a.points, b.points],
-      ["Won by landing IN", a.won_by_landing_in, b.won_by_landing_in],
-      ["Won when the other player hit OUT", a.won_by_opponent_out, b.won_by_opponent_out],
-      ["Lost by hitting OUT (OUT shots)", a.lost_by_hitting_out, b.lost_by_hitting_out],
-      ["OUT shots past", outLines(a.out_lines), outLines(b.out_lines)],
-    ];
-    if (a.won_by_key || b.won_by_key) rows.push(["Points by key", a.won_by_key, b.won_by_key]);
-    const body = document.getElementById("report-rows");
-    body.replaceChildren(...rows.map(([name, first, second]) => {
-      const row = document.createElement("tr");
-      for (const [index, value] of [name, first, second].entries()) {
-        const cell = document.createElement(index === 0 ? "th" : "td");
-        cell.textContent = value;
-        row.append(cell);
-      }
-      return row;
-    }));
-    const run = report.longest_run;
-    document.getElementById("report-run").textContent = run.points
-      ? `Longest run: ${NAMES[run.player]}, ${run.points} points in a row` : "";
+  function playerCard(player, stats) {
+    const card = document.createElement("div");
+    card.className = "report-card player-stats " + player;
+    const name = document.createElement("h3");
+    name.textContent = NAMES[player];
+    card.append(name, statRow("Points won", undefined, "head"),
+      statRow("by landing it IN", stats.won_by_landing_in, "sub"),
+      statRow("because the other player hit it OUT", stats.won_by_opponent_out, "sub"));
+    if (stats.won_by_key) card.append(statRow("given with a key press", stats.won_by_key, "sub"));
+    card.append(statRow("Points lost by hitting it OUT", stats.lost_by_hitting_out),
+      statRow("Longest run of points in a row", stats.longest_run));
+    return card;
+  }
+
+  function showReport() {
+    document.getElementById("report-loading").hidden = report !== null;
+    document.getElementById("report-body").hidden = report === null;
+    if (report === null) return;
     drawCourt(report.landings);
-    const section = document.getElementById("report");
-    const wasHidden = section.hidden;
-    section.hidden = false;
-    if (wasHidden) section.scrollIntoView({ behavior: "smooth" });
+    document.getElementById("report-stats").replaceChildren(
+      playerCard("A", report.player_a), playerCard("B", report.player_b));
+    document.getElementById("report-summary").textContent = report.summary;
   }
 
-  async function loadReport(attempt = 0) {
+  function openReport(open) {
+    document.getElementById("report").hidden = !open;
+    document.querySelector(".scoreboard").hidden = open;
+    rulesButton.hidden = open;
+    if (open) {
+      setRulesOpen(false);
+      showReport();
+      window.scrollTo(0, 0);
+    }
+  }
+
+  document.getElementById("view-report").addEventListener("click", () => openReport(true));
+  document.getElementById("back-to-score").addEventListener("click", () => openReport(false));
+
+  async function loadReport(key, attempt = 0) {
     try {
       const response = await fetch("/api/report");
       if (response.ok) {
-        showReport(await response.json());
+        const body = await response.json();
+        if (key !== reportFor) return;  // a new game started meanwhile
+        report = body;
+        if (!document.getElementById("report").hidden) showReport();
         return;
       }
     } catch (error) {
       // try again below
     }
-    if (attempt < 5) setTimeout(() => loadReport(attempt + 1), 2000);
+    if (attempt < 5 && key === reportFor) setTimeout(() => loadReport(key, attempt + 1), 2000);
   }
 
   function followReport(event) {
     const ended = event.game_over || event.cause === "end";
+    const button = document.getElementById("view-report");
     if (!ended) {
-      reportShownFor = null;
-      document.getElementById("report").hidden = true;
+      reportFor = null;
+      report = null;
+      button.hidden = true;
+      if (!document.getElementById("report").hidden) openReport(false);
       return;
     }
+    button.hidden = false;
     const key = `${event.cause === "end"}-${event.score.A}-${event.score.B}`;
-    if (key === reportShownFor) return;
-    reportShownFor = key;
-    loadReport();
+    if (key === reportFor) return;
+    reportFor = key;
+    report = null;
+    loadReport(key);
   }
 
   function connect() {

@@ -103,11 +103,8 @@ func askHandler(extras Extras) http.HandlerFunc {
 			rulesError(w, err)
 			return
 		}
-		laws := reply.Laws
-		if laws == nil {
-			laws = []string{}
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"found": reply.Found, "answer": reply.Answer, "laws": laws})
+		// The law numbers stay in the rules service: the phone doesn't show them.
+		writeJSON(w, http.StatusOK, map[string]any{"found": reply.Found, "answer": reply.Answer, "why": reply.Why})
 	}
 }
 

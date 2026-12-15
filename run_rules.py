@@ -34,7 +34,9 @@ def main():
     except RulebookNotFound as error:
         sys.exit(str(error))
     answer = RulesAssistant(index, embedder, claude).ask(question)
-    print(answer.answer)
+    print(f"Answer: {answer.answer}")
+    if answer.why:
+        print(f"Why: {answer.why}")
     if answer.found:
         print(f"Laws used: {', '.join(answer.laws)}")
 

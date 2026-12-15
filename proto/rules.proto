@@ -17,8 +17,9 @@ message AskRequest {
 
 message AskReply {
   bool found = 1;              // false: the rulebook doesn't cover it
-  string answer = 2;
-  repeated string laws = 3;    // the laws the answer used, e.g. 13.4.1
+  string answer = 2;           // short and direct, e.g. "Fault. The other player wins the rally."
+  repeated string laws = 3;    // the laws the answer used, e.g. 13.4.1 (checked, not shown on the phone)
+  string why = 4;              // 1 or 2 short sentences
 }
 
 message MatchReportRequest {
@@ -51,6 +52,7 @@ message PlayerStats {
   int32 lost_by_hitting_out = 4;     // they hit OUT: their OUT shots
   int32 won_by_key = 5;              // A or B pressed
   map<string, int32> out_lines = 6;  // their OUT shots by the line they went past
+  int32 longest_run = 7;             // their most points in a row
 }
 
 message Run {

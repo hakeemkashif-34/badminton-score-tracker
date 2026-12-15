@@ -70,9 +70,10 @@ func (x *AskRequest) GetQuestion() string {
 
 type AskReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Found         bool                   `protobuf:"varint,1,opt,name=found,proto3" json:"found,omitempty"` // false: the rulebook doesn't cover it
-	Answer        string                 `protobuf:"bytes,2,opt,name=answer,proto3" json:"answer,omitempty"`
-	Laws          []string               `protobuf:"bytes,3,rep,name=laws,proto3" json:"laws,omitempty"` // the laws the answer used, e.g. 13.4.1
+	Found         bool                   `protobuf:"varint,1,opt,name=found,proto3" json:"found,omitempty"`  // false: the rulebook doesn't cover it
+	Answer        string                 `protobuf:"bytes,2,opt,name=answer,proto3" json:"answer,omitempty"` // short and direct, e.g. "Fault. The other player wins the rally."
+	Laws          []string               `protobuf:"bytes,3,rep,name=laws,proto3" json:"laws,omitempty"`     // the laws the answer used, e.g. 13.4.1 (checked, not shown on the phone)
+	Why           string                 `protobuf:"bytes,4,opt,name=why,proto3" json:"why,omitempty"`       // 1 or 2 short sentences
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -126,6 +127,13 @@ func (x *AskReply) GetLaws() []string {
 		return x.Laws
 	}
 	return nil
+}
+
+func (x *AskReply) GetWhy() string {
+	if x != nil {
+		return x.Why
+	}
+	return ""
 }
 
 type MatchReportRequest struct {
@@ -356,6 +364,7 @@ type PlayerStats struct {
 	LostByHittingOut int32                  `protobuf:"varint,4,opt,name=lost_by_hitting_out,json=lostByHittingOut,proto3" json:"lost_by_hitting_out,omitempty"`                                               // they hit OUT: their OUT shots
 	WonByKey         int32                  `protobuf:"varint,5,opt,name=won_by_key,json=wonByKey,proto3" json:"won_by_key,omitempty"`                                                                         // A or B pressed
 	OutLines         map[string]int32       `protobuf:"bytes,6,rep,name=out_lines,json=outLines,proto3" json:"out_lines,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // their OUT shots by the line they went past
+	LongestRun       int32                  `protobuf:"varint,7,opt,name=longest_run,json=longestRun,proto3" json:"longest_run,omitempty"`                                                                     // their most points in a row
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -430,6 +439,13 @@ func (x *PlayerStats) GetOutLines() map[string]int32 {
 		return x.OutLines
 	}
 	return nil
+}
+
+func (x *PlayerStats) GetLongestRun() int32 {
+	if x != nil {
+		return x.LongestRun
+	}
+	return 0
 }
 
 type Run struct {
@@ -559,11 +575,12 @@ const file_rules_proto_rawDesc = "" +
 	"\vrules.proto\x12\tbadminton\x1a\vmatch.proto\"(\n" +
 	"\n" +
 	"AskRequest\x12\x1a\n" +
-	"\bquestion\x18\x01 \x01(\tR\bquestion\"L\n" +
+	"\bquestion\x18\x01 \x01(\tR\bquestion\"^\n" +
 	"\bAskReply\x12\x14\n" +
 	"\x05found\x18\x01 \x01(\bR\x05found\x12\x16\n" +
 	"\x06answer\x18\x02 \x01(\tR\x06answer\x12\x12\n" +
-	"\x04laws\x18\x03 \x03(\tR\x04laws\"<\n" +
+	"\x04laws\x18\x03 \x03(\tR\x04laws\x12\x10\n" +
+	"\x03why\x18\x04 \x01(\tR\x03why\"<\n" +
 	"\x12MatchReportRequest\x12&\n" +
 	"\x05match\x18\x01 \x01(\v2\x10.badminton.MatchR\x05match\"B\n" +
 	"\x10MatchReportReply\x12.\n" +
@@ -582,7 +599,7 @@ const file_rules_proto_rawDesc = "" +
 	"\blandings\x18\n" +
 	" \x03(\v2\x12.badminton.LandingR\blandings\x12\x18\n" +
 	"\asummary\x18\v \x01(\tR\asummary\x12&\n" +
-	"\x0fsummary_from_ai\x18\f \x01(\bR\rsummaryFromAi\"\xcc\x02\n" +
+	"\x0fsummary_from_ai\x18\f \x01(\bR\rsummaryFromAi\"\xed\x02\n" +
 	"\vPlayerStats\x12\x16\n" +
 	"\x06points\x18\x01 \x01(\x05R\x06points\x12)\n" +
 	"\x11won_by_landing_in\x18\x02 \x01(\x05R\x0ewonByLandingIn\x12-\n" +
@@ -590,7 +607,9 @@ const file_rules_proto_rawDesc = "" +
 	"\x13lost_by_hitting_out\x18\x04 \x01(\x05R\x10lostByHittingOut\x12\x1c\n" +
 	"\n" +
 	"won_by_key\x18\x05 \x01(\x05R\bwonByKey\x12A\n" +
-	"\tout_lines\x18\x06 \x03(\v2$.badminton.PlayerStats.OutLinesEntryR\boutLines\x1a;\n" +
+	"\tout_lines\x18\x06 \x03(\v2$.badminton.PlayerStats.OutLinesEntryR\boutLines\x12\x1f\n" +
+	"\vlongest_run\x18\a \x01(\x05R\n" +
+	"longestRun\x1a;\n" +
 	"\rOutLinesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"5\n" +

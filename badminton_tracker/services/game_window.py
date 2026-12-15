@@ -9,7 +9,7 @@ Keys:
     V    Full-screen scoreboard, with the camera window hidden, and back
     L    Show or hide the court lines on the camera window
     H    Show or hide the controls panel
-    Esc  Quit everything
+    Esc  End game: save the match and show the report on the phones
 
 Keys typed here are sent to the detector too, and the other way round.
 Tkinter polls Redis for landings and keys every few milliseconds, on
@@ -20,7 +20,7 @@ import random
 
 import redis
 
-from badminton_tracker.referee.game_keys import GAME_CONTROLS, SHARED_KEYS
+from badminton_tracker.referee.game_keys import SHARED_KEYS, game_controls
 from badminton_tracker.referee.screen_split import split_screen
 from badminton_tracker.scoreboard import theme
 from badminton_tracker.scoreboard.announcer import Announcer
@@ -65,8 +65,8 @@ class GameWindow:
         self.scoreboard.waiting_message = [
             ("Press ", theme.TEXT), ("F", theme.KEY_HIGHLIGHT), (" to flip a coin", theme.TEXT),
         ]
-        # V and L only exist in a game, so add them to the H controls panel, before Esc.
-        self.scoreboard.controls[-1:-1] = GAME_CONTROLS
+        # V and L only exist in a game, so add them to the H controls panel. Esc is End game.
+        self.scoreboard.controls = game_controls(self.scoreboard.controls)
         self.scoreboard.label = game_label(replay)  # LIVE or REPLAY above the scores
         # Replace the scoreboard's own key handler.
         root.bind("<Key>", lambda event: self.handle_key(event.keysym.lower()))

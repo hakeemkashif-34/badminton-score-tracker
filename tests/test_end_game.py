@@ -9,7 +9,10 @@ import os
 import select
 
 from badminton_tracker.referee.game_keys import END_GAME_CONTROL, GAME_CONTROLS, game_controls
-from badminton_tracker.scoreboard.scoreboard_window import CONTROLS_LIST
+
+# The manual scoreboard's controls (scoreboard_window.CONTROLS_LIST), without
+# importing Tkinter.
+CONTROLS_LIST = [("A", "Player A's point", "blue"), ("U", "Undo", "white"), ("Esc", "Quit", "white")]
 from run_game import END_GAME_MESSAGE, flush_typed_keys, report_message, wait_for_enter
 
 

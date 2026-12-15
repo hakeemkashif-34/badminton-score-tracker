@@ -6,8 +6,12 @@
 3. Check the reply: if Claude says the chunks don't cover it, or names a
    law that isn't in them, or names none, the answer is "the rulebook
    doesn't cover this" instead of a guess.
+
+The phone shows a short Answer and a Why. The law numbers are only for the
+check above and the terminal, so they are taken out of what the phone shows.
 """
 
+import re
 from dataclasses import dataclass, field
 
 NOT_IN_RULEBOOK = "The rulebook doesn't cover this, so I can't give you a ruling."
@@ -19,9 +23,11 @@ SYSTEM = (
     "You answer questions about the BWF Laws of Badminton for players during a singles game. "
     "Answer using only the rulebook excerpts in the message. Do not use anything else you know. "
     "If the excerpts don't answer the question, set found to false and don't guess. "
-    "If they do, answer in 1 to 3 short sentences in plain Canadian English, say who gets the point "
-    "or what happens if the question asks, and put the most specific law number you used in brackets, "
-    "for example (Law 13.4.1). List every law number you used in laws, exactly as written in the excerpts."
+    "If they do, write in plain Canadian English: "
+    "answer is a short, direct ruling, for example 'Fault. The other player wins the rally.' "
+    "why is 1 or 2 short sentences that explain it. "
+    "Don't put law numbers in answer or why. "
+    "List every law number you used in laws, exactly as written in the excerpts."
 )
 
 SCHEMA = {
@@ -29,9 +35,10 @@ SCHEMA = {
     "properties": {
         "found": {"type": "boolean"},
         "answer": {"type": "string"},
+        "why": {"type": "string"},
         "laws": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["found", "answer", "laws"],
+    "required": ["found", "answer", "why", "laws"],
     "additionalProperties": False,
 }
 
@@ -41,10 +48,22 @@ class Answer:
     found: bool
     answer: str
     laws: list = field(default_factory=list)
+    why: str = ""
 
 
 def not_found(text=NOT_IN_RULEBOOK):
     return Answer(False, text, [])
+
+
+# "(Law 13.4.1)", "(see Laws 13.4 and 13.5)", "under Law 13.4.1"
+LAW_IN_BRACKETS = re.compile(r"\s*\((?:see\s+)?laws?\s+[^)]*\)", re.IGNORECASE)
+LAW_IN_TEXT = re.compile(r"\s*\b(?:under|in|by|per|see)?\s*\blaws?\s+\d+(?:\.\d+)*"
+                         r"(?:\s*(?:,|and)\s*\d+(?:\.\d+)*)*", re.IGNORECASE)
+
+
+def without_law_numbers(text):
+    text = LAW_IN_TEXT.sub("", LAW_IN_BRACKETS.sub("", text))
+    return re.sub(r"\s+([.,;:!?])", r"\1", re.sub(r"\s{2,}", " ", text)).strip()
 
 
 def excerpts(results):
@@ -93,6 +112,5 @@ class RulesAssistant:
         if any(_top_law(law) not in retrieved for law in laws):
             return not_found()  # a law it wasn't given: a guess
         laws = [law.removeprefix("Law").strip() for law in laws]
-        if not any(law in answer for law in laws):
-            answer = f"{answer} (Law {', '.join(laws)})"
-        return Answer(True, answer, laws)
+        why = without_law_numbers(str(reply.get("why", "")))
+        return Answer(True, without_law_numbers(answer), laws, why)
