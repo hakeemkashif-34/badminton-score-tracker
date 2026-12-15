@@ -15,9 +15,10 @@ the recording's S3 path to the saved match. Off by default.
 With --k8s, the services in Docker run in Kubernetes (kind) instead.
 With --no-dashboard, Prometheus and Grafana aren't started.
 
-A small window shows the link to open on the phone, http://badminton.local
-(published with Bonjour, with the IP address link as a fallback), and a
-QR code. Closing it doesn't stop the game.
+A small window shows a QR code that opens the phone scoreboard. The
+terminal prints the link, http://badminton.local (published with Bonjour,
+with the IP address link as a fallback). Closing the window doesn't stop
+the game.
 
 Esc (End game) in either window ends the game, and so does the end of a
 --video replay: the match is saved to the match history, and the phone
@@ -210,12 +211,11 @@ def compose_files(port_80):
 
 
 def link_window_command(links):
-    command = [PYTHON, "-m", "badminton_tracker.phone_link.window", "--shown", links.shown, "--qr", links.qr]
-    return command + ["--fallback", links.fallback] if links.fallback else command
+    return [PYTHON, "-m", "badminton_tracker.phone_link.window", "--qr", links.qr]
 
 
 def start_link_window(links, popen=subprocess.Popen):
-    """The start-up window with the phone link and QR code. It is its own
+    """The start-up window with the QR code for the phone. It is its own
     program, so closing it doesn't stop the game. None if it can't open."""
     try:
         return popen(link_window_command(links), cwd=FOLDER)

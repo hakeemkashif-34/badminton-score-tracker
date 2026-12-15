@@ -60,7 +60,7 @@ The app is now split into separate services that talk through Redis, and the liv
 python run_game.py
 ```
 
-3. A small window on the Mac shows the link to open on a phone on the same Wi-Fi, `http://badminton.local`, and a QR code to scan with the phone camera. The terminal prints the link too. The name is published with Bonjour (mDNS), and the scoreboard is also on port 80 so the link needs no port. If port 80 is in use the link is `http://badminton.local:8080`, and if Bonjour doesn't work on the network it's the Mac's IP address, for example `http://192.168.1.23:8080`. The QR code always opens the IP address link. Closing the window doesn't stop the game.
+3. A small window on the Mac shows a big QR code: scan it with the phone camera to open the phone scoreboard (the phone must be on the same Wi-Fi). The terminal prints the link, `http://badminton.local`. The name is published with Bonjour (mDNS), and the scoreboard is also on port 80 so the link needs no port. If port 80 is in use the link is `http://badminton.local:8080`, and if Bonjour doesn't work on the network it's the Mac's IP address, for example `http://192.168.1.23:8080`. The QR code always opens the IP address link. Closing the window doesn't stop the game.
 4. Press F to flip the coin and play.
 5. Press Esc in either window to shut everything down, including the Docker containers.
 

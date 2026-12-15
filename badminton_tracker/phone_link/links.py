@@ -1,4 +1,4 @@
-"""Which link the phone should open, and what the start-up window says.
+"""Which link the phone should open, and the start-up window's QR code.
 
     shown     the link to type: http://badminton.local when Bonjour works
     fallback  the IP address link, in case the name doesn't open
@@ -14,13 +14,9 @@ import segno
 from badminton_tracker.phone_link.bonjour import NAME
 
 SCOREBOARD_PORT = 8080
-HEADLINE = "Open this on your phone to watch the score live"
-WHAT_YOU_CAN_DO = [
-    "Watch the score live",
-    "Ask any rules question mid-game",
-    "Get a match report after the game",
-]
+WINDOW_LINES = ["Follow the game live on your phone 📱", "Scan the QR code below"]
 QR_BORDER = 4  # white squares round the code, so phone cameras can find it
+QR_PIXELS = 380  # the most room the QR code takes in the window
 
 
 @dataclass(frozen=True)
@@ -57,11 +53,11 @@ def qr_matrix(link):
     return blank + [[0] * QR_BORDER + row + [0] * QR_BORDER for row in code] + [list(row) for row in blank]
 
 
-def window_text(links):
-    """The lines of the start-up window, top to bottom. The QR code goes under the link."""
-    text = [HEADLINE, links.shown]
-    if links.fallback:
-        text.append(f"If that doesn't open, use {links.fallback}")
-    text.append("What you can do on the phone:")
-    text += [f"{number}. {item}" for number, item in enumerate(WHAT_YOU_CAN_DO, start=1)]
-    return text
+def qr_square(matrix):
+    """Pixels per QR square: as big as fits in QR_PIXELS, in whole pixels so it stays sharp."""
+    return QR_PIXELS // len(matrix)
+
+
+def window_text():
+    """The 2 lines of the start-up window, above the QR code. Nothing else."""
+    return list(WINDOW_LINES)
