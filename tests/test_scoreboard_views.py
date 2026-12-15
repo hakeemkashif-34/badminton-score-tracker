@@ -3,7 +3,8 @@
 It opens on the QR view, so a phone can scan the code before play. It
 switches to the score view by itself: in a live game when F flips the
 coin, in a replay when the first call is made. A small QR button on the
-score view and a Score button on the QR view switch by hand.
+score view and a big Score button in the QR view's top right corner
+switch by hand.
 """
 
 from badminton_tracker.rules.singles_game import Player
@@ -73,23 +74,33 @@ def test_a_game_already_going_opens_on_the_score():
 RIGHT_THIRD = (490, 903)  # the scoreboard window on a MacBook Air
 
 
-def test_qr_code_is_big_and_centred():
+def test_qr_code_is_big_and_centred_but_leaves_room():
     width, height = RIGHT_THIRD
     view = qr_view_layout(width, height, MODULES)
 
     size = view.square * MODULES
-    assert size >= 0.75 * width
-    assert size <= width
+    assert 0.6 * width <= size <= 0.72 * width
     assert abs((view.qr_x + size / 2) - width / 2) <= 1
 
 
-def test_the_2_lines_are_above_the_code_and_the_button_below():
+def test_the_score_button_is_big_and_in_the_top_right_corner():
+    width, height = RIGHT_THIRD
+    view = qr_view_layout(width, height, MODULES)
+    controls_height = scoreboard_layout(width, height, labelled=True).button.height
+
+    assert view.button.height >= 2 * controls_height
+    assert view.button.width >= 0.3 * width
+    assert view.button.y1 <= 0.03 * height
+    assert width - view.button.x2 <= 0.03 * width
+
+
+def test_the_2_lines_are_below_the_button_and_above_the_code():
     width, height = RIGHT_THIRD
     view = qr_view_layout(width, height, MODULES)
 
+    assert view.button.y2 < view.headline_y - view.headline_font / 2
     assert view.headline_y < view.scan_y < view.qr_y
-    assert view.button.y1 >= view.qr_y + view.square * MODULES
-    assert view.button.y2 <= height
+    assert view.qr_y + view.square * MODULES <= height
 
 
 def test_the_headline_fits_on_one_line():
@@ -102,8 +113,8 @@ def test_the_headline_fits_on_one_line():
 def test_a_short_wide_window_still_fits_the_code():
     view = qr_view_layout(1440, 500, MODULES)
 
-    assert view.button.y2 <= 500
-    assert view.qr_y + view.square * MODULES <= view.button.y1
+    assert view.qr_y + view.square * MODULES <= 500
+    assert view.button.y2 < view.headline_y
 
 
 def test_qr_button_is_small_and_bottom_left_on_the_score_view():
