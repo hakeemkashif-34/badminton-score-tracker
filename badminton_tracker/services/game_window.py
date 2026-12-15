@@ -21,10 +21,11 @@ import random
 import redis
 
 from badminton_tracker.referee.game_keys import SHARED_KEYS, game_controls
-from badminton_tracker.referee.screen_split import split_screen
+from badminton_tracker.referee.screen_split import screen_area, split_places
 from badminton_tracker.scoreboard import theme
 from badminton_tracker.scoreboard.announcer import Announcer
 from badminton_tracker.scoreboard.layout import game_label
+from badminton_tracker.scoreboard.qr_view import ViewSwitch
 from badminton_tracker.scoreboard.scoreboard_window import ScoreboardWindow
 from badminton_tracker.services.bus import NO_REDIS_MESSAGE
 from badminton_tracker.services.events import KEYS, key_event
@@ -34,6 +35,8 @@ SENDER = "game"
 POLL_MS = 10
 # Wait for macOS to finish leaving full screen before placing the window.
 LEAVE_FULL_SCREEN_MS = 700
+# Place the window again once it is on screen, in case macOS moved it when it opened.
+PLACE_AGAIN_MS = 800
 
 
 class ScoreboardView:
@@ -53,8 +56,9 @@ class ScoreboardView:
 
 
 class GameWindow:
-    def __init__(self, root, bus, replay=False, metrics=None, saver=None):
-        """bus is a RedisBus subscribed to the key channel. A replay has no coin toss."""
+    def __init__(self, root, bus, replay=False, metrics=None, saver=None, qr_link=""):
+        """bus is a RedisBus subscribed to the key channel. A replay has no coin toss.
+        qr_link: the window opens on a QR code of it, until the game starts."""
         self.root = root
         self.bus = bus
         self.running = True
@@ -75,15 +79,36 @@ class GameWindow:
         self.service = GameService(bus, ScoreboardView(self.scoreboard), random.Random(), replay,
                                    metrics=metrics, saver=saver)
 
+        # The QR view first, unless a game was already going (the service was started again).
+        self.views = ViewSwitch(replay, toss_done=self.service.game is not None, rallies=self.rallies())
+        self.scoreboard.qr_link = qr_link
+        self.scoreboard.view = self.views.view
+        self.scoreboard.on_view_button = self.toggle_view
+        self.scoreboard.redraw()
+
+    def rallies(self):
+        """Calls so far in this match."""
+        match = self.service.match
+        return len(match["rallies"]) if match else 0
+
+    def show_view(self):
+        if self.scoreboard.view != self.views.view:
+            self.scoreboard.view = self.views.view
+            self.scoreboard.redraw()
+
+    def toggle_view(self):
+        """The QR or Score button."""
+        self.views.toggle()
+        self.show_view()
+
     def split_place(self):
         """The right third of the screen, between the menu bar and the Dock."""
-        screen_w = self.root.winfo_screenwidth()
-        screen_h = min(self.root.winfo_screenheight(), self.root.wm_maxsize()[1])
-        return split_screen(screen_w, screen_h)[1]
+        return split_places(screen_area(self.root))[1]
 
     def run(self):
         self.service.start()
         self.root.after(POLL_MS, self.poll)
+        self.root.after(PLACE_AGAIN_MS, self.restore_split)
         self.root.mainloop()
 
     def quit(self):
@@ -101,6 +126,8 @@ class GameWindow:
     def handle_key(self, key, from_other=False):
         if key in SHARED_KEYS and not from_other:
             self.bus.publish(KEYS, key_event(key, SENDER))
+        self.views.on_key(key)  # F: the coin toss shows the score
+        self.show_view()
         if key == "escape":
             self.quit()
         elif key == "v":
@@ -140,6 +167,8 @@ class GameWindow:
                 if not self.running:
                     return
             self.service.read_landings()
+            self.views.on_rallies(self.rallies())  # a replay's first call shows the score
+            self.show_view()
         except redis.ConnectionError:
             print(NO_REDIS_MESSAGE)
             self.quit()

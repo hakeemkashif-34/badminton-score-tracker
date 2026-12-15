@@ -14,3 +14,4 @@ pypdf>=5.0
 zeroconf>=0.154
 segno>=1.6
 pyobjc-framework-AVFoundation>=10.0; sys_platform == "darwin"
+pyobjc-framework-Cocoa>=10.0; sys_platform == "darwin"

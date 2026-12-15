@@ -15,10 +15,12 @@ the recording's S3 path to the saved match. Off by default.
 With --k8s, the services in Docker run in Kubernetes (kind) instead.
 With --no-dashboard, Prometheus and Grafana aren't started.
 
-A small window shows a QR code that opens the phone scoreboard. The
-terminal prints the link, http://badminton.local (published with Bonjour,
-with the IP address link as a fallback). Closing the window doesn't stop
-the game.
+The scoreboard window opens on a QR code that opens the phone scoreboard,
+and switches to the score when the coin is flipped (F) or, in a replay,
+at the first call. The terminal prints the link, http://badminton.local
+(published with Bonjour, with the IP address link as a fallback). The
+camera window takes the left 2/3 of the screen and the scoreboard the
+right 1/3, placed by themselves.
 
 Esc (End game) in either window ends the game, and so does the end of a
 --video replay: the match is saved to the match history, and the phone
@@ -199,29 +201,17 @@ def local_network_address():
             return ""
 
 
-def game_service_args(detector_args):
-    """A --video replay starts without a coin toss."""
-    return ["--replay"] if is_replay(detector_args) else []
+def game_service_args(detector_args, qr_link=""):
+    """A --video replay starts without a coin toss. qr_link is the link the
+    scoreboard window's QR view opens."""
+    args = ["--replay"] if is_replay(detector_args) else []
+    return args + ["--qr-link", qr_link] if qr_link else args
 
 
 def compose_files(port_80):
     """compose.port80.yaml adds port 80, so the phone link needs no port."""
     files = ["-f", "compose.yaml"]
     return files + ["-f", "compose.port80.yaml"] if port_80 else files
-
-
-def link_window_command(links):
-    return [PYTHON, "-m", "badminton_tracker.phone_link.window", "--qr", links.qr]
-
-
-def start_link_window(links, popen=subprocess.Popen):
-    """The start-up window with the QR code for the phone. It is its own
-    program, so closing it doesn't stop the game. None if it can't open."""
-    try:
-        return popen(link_window_command(links), cwd=FOLDER)
-    except OSError as error:
-        print(f"Couldn't open the phone link window: {error}")
-        return None
 
 
 def print_phone_links(links):
@@ -271,10 +261,10 @@ def stop(process, wait_seconds=STOP_SECONDS):
         process.wait()
 
 
-def run_services(detector_args):
+def run_services(detector_args, qr_link=""):
     """Returns the detector's exit code: 0 after Esc, None after Ctrl+C."""
     interrupted = False
-    game_args = game_service_args(detector_args)
+    game_args = game_service_args(detector_args, qr_link)
     game = start("run_game_service.py", *game_args)
     game_started = time.monotonic()
     detector = start("run_detector.py", *detector_args)
@@ -322,13 +312,12 @@ def main():
     bonjour = advertise(host_ip, 80 if port_80 else PHONE_PORT)
     links = phone_links(host_ip, bonjour is not None, port_80)
     print_phone_links(links)
-    link_window = start_link_window(links)
     if options.dashboard:
         print(dashboard_message())
     print(END_GAME_MESSAGE)
     detector_returncode = None
     try:
-        detector_returncode = run_services(detector_args)
+        detector_returncode = run_services(detector_args, links.qr)
         # While the services are still up: the match history adds the S3 path.
         if should_upload(options.upload, detector_args, detector_returncode):
             s3_path = upload_after_game(started)
@@ -337,8 +326,6 @@ def main():
         if should_show_report(detector_returncode):
             wait_for_enter(report_message(links.shown) + "\n")
     finally:
-        if link_window is not None and link_window.poll() is None:
-            link_window.terminate()
         if bonjour is not None:
             bonjour.close()
         server_log.terminate()
