@@ -21,8 +21,9 @@ class BothClaude:
     """Answers rules questions and writes summaries, like the real one."""
 
     def __init__(self):
-        self.rules = FakeClaude({"found": True, "laws": ["13.4.1"], "answer": "A fault (Law 13.4.1)."})
-        self.summary = FakeSummaryClaude("Level at 4. Player B had 4 points in a row.")
+        self.rules = FakeClaude({"found": True, "laws": ["13.4.1"], "answer": "Fault. The other player wins the rally.",
+                                "why": "Your racket touched the net (Law 13.4.1)."})
+        self.summary = FakeSummaryClaude("Player B came back with 4 points in a row, and it was level when it stopped.")
 
     def ask_json(self, system, prompt, schema):
         claude = self.summary if "summary" in schema["properties"] else self.rules
@@ -46,7 +47,8 @@ def test_ask_over_grpc(stub):
 
     assert reply.found is True
     assert list(reply.laws) == ["13.4.1"]
-    assert "13.4.1" in reply.answer
+    assert reply.answer == "Fault. The other player wins the rally."
+    assert reply.why == "Your racket touched the net."
 
 
 def test_match_report_over_grpc(stub):
@@ -60,7 +62,8 @@ def test_match_report_over_grpc(stub):
     assert (report.longest_run.player, report.longest_run.points) == ("B", 4)
     assert len(report.landings) == 7
     assert report.landings[0].call == "IN"
-    assert report.summary == "Level at 4. Player B had 4 points in a row."
+    assert (report.player_a.longest_run, report.player_b.longest_run) == (3, 4)
+    assert report.summary == "Player B came back with 4 points in a row, and it was level when it stopped."
     assert report.summary_from_ai is True
 
 

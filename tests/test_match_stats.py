@@ -103,3 +103,39 @@ def test_empty_match():
     assert stats["longest_run"] == {"player": "", "points": 0}
     assert stats["landings"] == []
     assert stats["players"]["A"]["out_lines"] == {}
+
+
+def test_each_players_longest_run():
+    stats = match_stats(GAME)
+
+    assert stats["players"]["A"]["longest_run"] == 3  # rallies 1 to 3
+    assert stats["players"]["B"]["longest_run"] == 4  # rallies 4 to 7
+
+
+def winners(letters):
+    return [rally(number, winner) for number, winner in enumerate(letters, start=1)]
+
+
+def test_turning_points_are_runs_of_3_or_more_and_what_they_did():
+    # The part of the game is where the middle of the run falls: the first,
+    # middle or last third of the rallies.
+    stats = match_stats(GAME)
+
+    assert stats["turning_points"] == [
+        {"player": "A", "points": 3, "part": "early", "effect": "took the lead"},
+        {"player": "B", "points": 4, "part": "middle", "effect": "took the lead"},
+    ]
+
+
+def test_a_run_can_pull_level_pull_further_ahead_or_cut_the_gap():
+    level = match_stats(match(winners("AAABBB")))["turning_points"]
+    ahead = match_stats(match(winners("AAABAAA")))["turning_points"]
+    gap = match_stats(match(winners("AAAAABBB")))["turning_points"]
+
+    assert level[1] == {"player": "B", "points": 3, "part": "late", "effect": "pulled level"}
+    assert ahead[1] == {"player": "A", "points": 3, "part": "late", "effect": "pulled further ahead"}
+    assert gap[1] == {"player": "B", "points": 3, "part": "late", "effect": "cut the gap"}
+
+
+def test_no_turning_points_without_a_run_of_3():
+    assert match_stats(match(winners("ABABAA")))["turning_points"] == []

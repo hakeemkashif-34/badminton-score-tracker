@@ -77,14 +77,14 @@ def test_report_message_gives_the_phone_address():
 
 
 def test_wait_for_enter_returns_on_enter_and_on_ctrl_c():
-    assert wait_for_enter("x", read=lambda prompt: "") is None
+    assert wait_for_enter("x", read=lambda prompt: "", flush=lambda: None) is None
 
     def ctrl_c(prompt):
         raise KeyboardInterrupt
 
-    assert wait_for_enter("x", read=ctrl_c) is None
+    assert wait_for_enter("x", read=ctrl_c, flush=lambda: None) is None
 
     def closed(prompt):
         raise EOFError
 
-    assert wait_for_enter("x", read=closed) is None
+    assert wait_for_enter("x", read=closed, flush=lambda: None) is None
