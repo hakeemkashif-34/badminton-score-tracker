@@ -1,4 +1,5 @@
-"""The start-up window on the Mac: 2 short lines and a big QR code, nothing else.
+"""The phone link, and the QR view's 2 lines and QR code (shown in the
+scoreboard window, see test_scoreboard_views.py).
 
 The link is http://badminton.local, published with Bonjour (mDNS) so
 iPhones can open it, on port 80. If Bonjour doesn't work, the link is the
@@ -7,21 +8,18 @@ works on any Wi-Fi the phone and Mac share.
 """
 
 import socket
-import sys
 
 import segno
 import yaml
 
 from badminton_tracker.phone_link.bonjour import NAME, advertise
 from badminton_tracker.phone_link.links import (
-    QR_PIXELS,
     phone_links,
     port_is_free,
     qr_matrix,
-    qr_square,
     window_text,
 )
-from run_game import FOLDER, compose_files, link_window_command, report_message, start_link_window
+from run_game import FOLDER, compose_files, report_message
 
 
 def test_with_bonjour_and_port_80_the_link_is_badminton_local():
@@ -54,17 +52,8 @@ def test_without_a_network_the_link_is_localhost():
     assert links.qr == "http://localhost:8080"
 
 
-def test_the_window_has_only_two_lines_and_the_qr_code():
+def test_the_qr_view_has_only_two_lines_and_the_qr_code():
     assert window_text() == ["Follow the game live on your phone 📱", "Scan the QR code below"]
-
-
-def test_the_qr_code_is_big():
-    matrix = qr_matrix("http://192.168.1.23:8080")
-
-    square = qr_square(matrix)
-
-    assert len(matrix) * square >= 300
-    assert len(matrix) * square <= QR_PIXELS
 
 
 def test_qr_code_has_a_white_border_round_it():
@@ -145,34 +134,11 @@ def test_compose_adds_port_80_only_when_it_is_free():
     assert extra["services"]["scoreboard"]["ports"] == ["80:8080"]
 
 
-def test_the_window_is_its_own_program_so_closing_it_doesnt_stop_the_game():
-    links = phone_links("192.168.1.23", bonjour=True, port_80=True)
+def test_there_is_no_separate_qr_window_any_more():
+    import run_game
 
-    command = link_window_command(links)
-
-    # Only the QR code's link: the window shows no link as text.
-    assert command == [sys.executable, "-m", "badminton_tracker.phone_link.window", "--qr", "http://192.168.1.23:8080"]
-
-
-def test_the_window_is_started_without_waiting_for_it():
-    started = []
-
-    class Process:
-        def wait(self):
-            raise AssertionError("the game doesn't wait for the window")
-
-    process = start_link_window(phone_links("192.168.1.23", True, True),
-                                popen=lambda command, **kwargs: started.append(command) or Process())
-
-    assert isinstance(process, Process)
-    assert started
-
-
-def test_no_window_is_fine():
-    def broken(command, **kwargs):
-        raise OSError("no display")
-
-    assert start_link_window(phone_links("192.168.1.23", True, True), popen=broken) is None
+    assert not (FOLDER / "badminton_tracker" / "phone_link" / "window.py").exists()
+    assert not hasattr(run_game, "start_link_window")
 
 
 def test_report_message_gives_the_phone_link():
