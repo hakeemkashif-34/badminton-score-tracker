@@ -35,12 +35,14 @@ from badminton_tracker.scoreboard.drawing import (
     draw_shuttle,
     rounded_rectangle,
 )
+from badminton_tracker.phone_link.links import qr_matrix, window_text
 from badminton_tracker.scoreboard.layout import (
     COURT_LENGTH,
     COURT_WIDTH,
     DRAWN_SHORT_SERVICE_LINE_FROM_NET,
     scoreboard_layout,
 )
+from badminton_tracker.scoreboard.qr_view import QR, SCORE, qr_button_rect, qr_view_layout
 
 KEY_TO_PLAYER = {"a": Player.A, "b": Player.B}
 
@@ -82,6 +84,11 @@ class ScoreboardWindow:
         self.toss_message = None  # shown until the first rally ends
         self.controls = list(CONTROLS_LIST)  # lines of the H controls panel
         self.label = None  # small text above the scores, LIVE or REPLAY in a game
+        # In a game: the QR view's link, and which view is shown (see qr_view.py).
+        # Without a link there is only the score view, as before.
+        self.qr_link = ""
+        self.view = SCORE
+        self.on_view_button = None  # called by the QR and Score buttons
 
         self.root.title("Badminton Score Tracker")
         self.root.configure(background=theme.BACKGROUND)
@@ -104,6 +111,9 @@ class ScoreboardWindow:
         self.canvas.tag_bind("controls_button", "<Button-1>", lambda event: self.toggle_controls())
         self.canvas.tag_bind("controls_button", "<Enter>", lambda event: self.canvas.config(cursor="hand2"))
         self.canvas.tag_bind("controls_button", "<Leave>", lambda event: self.canvas.config(cursor=""))
+        self.canvas.tag_bind("view_button", "<Button-1>", lambda event: self.view_button_pressed())
+        self.canvas.tag_bind("view_button", "<Enter>", lambda event: self.canvas.config(cursor="hand2"))
+        self.canvas.tag_bind("view_button", "<Leave>", lambda event: self.canvas.config(cursor=""))
 
         self.redraw()
 
@@ -125,6 +135,10 @@ class ScoreboardWindow:
             self.undo_point()
         elif key == "h":
             self.toggle_controls()
+
+    def view_button_pressed(self):
+        if self.on_view_button is not None:
+            self.on_view_button()
 
     def toggle_controls(self):
         self.controls_are_open = not self.controls_are_open
@@ -184,12 +198,48 @@ class ScoreboardWindow:
         # Every size comes from the window size, so the layout fills any window.
         layout = scoreboard_layout(width, height, labelled=self.label is not None)
         self.unit = layout.unit
+        if self.qr_link and self.view == QR:
+            self.draw_qr_view(width, height)
+            return
         self.draw_score_panel(layout)
         self.draw_court_panel(layout)
         self.draw_message_panel(layout)
         self.draw_controls_button(layout)
+        if self.qr_link:
+            self.draw_view_button(qr_button_rect(layout), "QR", layout.button_font)
         if self.controls_are_open:
             self.draw_controls_panel(width / 2, layout.court.centre[1])
+
+    # ----- QR view -----
+
+    def draw_qr_view(self, width, height):
+        """2 lines and a big QR code that opens the phone scoreboard, and a Score button."""
+        canvas = self.canvas
+        headline, scan = window_text()
+        matrix = qr_matrix(self.qr_link)
+        view = qr_view_layout(width, height, len(matrix))
+        canvas.create_text(width / 2, view.headline_y, text=headline,
+                           font=theme.font(view.headline_font, "bold"), fill=theme.TEXT)
+        canvas.create_text(width / 2, view.scan_y, text=scan, font=theme.font(view.scan_font), fill=theme.MUTED_TEXT)
+        size = view.square * len(matrix)
+        canvas.create_rectangle(view.qr_x, view.qr_y, view.qr_x + size, view.qr_y + size, fill="#ffffff", width=0)
+        for row, values in enumerate(matrix):
+            for column, value in enumerate(values):
+                if value:
+                    x = view.qr_x + column * view.square
+                    y = view.qr_y + row * view.square
+                    canvas.create_rectangle(x, y, x + view.square, y + view.square, fill="#000000", width=0)
+        self.draw_view_button(view.button, "Score", 0.45 * view.button.height, bright=True)
+
+    def draw_view_button(self, rect, label, font_size, bright=False):
+        """The QR or Score button: a rounded button that switches the view.
+        bright: white with dark text, so it stands out on the black QR view."""
+        x1, y1, x2, y2 = (round(v) for v in rect)
+        fill, text = ("#ffffff", "#000000") if bright else (theme.PANEL_FILL, theme.TEXT)
+        rounded_rectangle(self.canvas, x1, y1, x2, y2, (y2 - y1) / 4, fill=fill,
+                          outline=theme.PANEL_BORDER, width=max(1, round(0.3 * self.unit)), tags="view_button")
+        self.canvas.create_text(*rect.centre, text=label, font=theme.font(font_size, "bold"),
+                                fill=text, tags="view_button")
 
     def draw_panel_box(self, rect):
         rounded_rectangle(

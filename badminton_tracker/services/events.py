@@ -11,11 +11,14 @@ saved.
 
 The game service also keeps the live game in Redis, so a restarted game
 service picks up the same score, and the latest score event, for the
-detector and for phones that connect later.
+detector and for phones that connect later. It also keeps the match
+record there (every call, for the match report), and the ID of the last
+match saved to the match history.
 """
 
 import json
 
+from badminton_tracker.history.match_record import out_line
 from badminton_tracker.referee.coin_toss import toss_message_to_show
 from badminton_tracker.referee.rally import rally_winner
 from badminton_tracker.rules.singles_game import Player, SinglesGame
@@ -23,9 +26,14 @@ from badminton_tracker.rules.singles_game import Player, SinglesGame
 LANDINGS = "badminton:landings"  # a stream
 SCORES = "badminton:scores"
 KEYS = "badminton:keys"
+# Sent on KEYS by the detector when its camera window first shows, so the
+# scoreboard window can come to the front. Not a game key.
+CAMERA_SHOWN = "camera_shown"
 
 GAME_KEY = "badminton:game"
 SCORE_KEY = "badminton:score"
+MATCH_KEY = "badminton:match"
+LAST_MATCH_KEY = "badminton:last_match_id"
 
 REQUIRED_FIELDS = {
     "landing": {"side", "call", "distance_m", "time"},
@@ -35,10 +43,13 @@ REQUIRED_FIELDS = {
 }
 
 
-def landing_event(call, time, stop_to_call_s=None):
+def landing_event(call, time, stop_to_call_s=None, spot_m=None):
     """call is a RallyCall. time is the frame time in seconds.
     stop_to_call_s, from the shuttle stopping to the call, is only for the
-    dashboard and is left out if not given. It never changes the score."""
+    dashboard and is left out if not given. It never changes the score.
+    spot_m, the (x, y) court metres where it stopped, is only for the match
+    history and report, with the line it went past if OUT. It never changes
+    the score either: that comes from side and call."""
     event = {
         "type": "landing",
         "side": call.half.name,
@@ -48,6 +59,9 @@ def landing_event(call, time, stop_to_call_s=None):
     }
     if stop_to_call_s is not None:
         event["stop_to_call_s"] = stop_to_call_s
+    if spot_m is not None:
+        x_m, y_m = (float(value) for value in spot_m)
+        event.update(x_m=x_m, y_m=y_m, line="" if call.is_in else out_line(x_m, y_m))
     return event
 
 

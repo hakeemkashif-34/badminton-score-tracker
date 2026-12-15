@@ -54,7 +54,7 @@ from badminton_tracker.camera.display import (
 from badminton_tracker.camera.recorder import Recorder
 from badminton_tracker.camera.video_source import VideoSource, find_cameras
 from badminton_tracker.court.calibration import save_calibration
-from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel
+from badminton_tracker.court.geometry import COURT_CORNERS_M, COURT_WIDTH_M, NET_X_M, court_to_pixel, pixel_to_court
 from badminton_tracker.referee.auto_referee import (
     MAX_OUTSIDE_COURT_M,
     NEVER_IN_AIR_MESSAGE,
@@ -71,10 +71,11 @@ from badminton_tracker.referee.person_filter import HANDS_MESSAGE, PersonSchedul
 from badminton_tracker.referee.playback import PlaybackClock, detection_rate
 from badminton_tracker.referee.rally import describe_call
 from badminton_tracker.referee.reconnect import RECONNECTING_MESSAGE, Reconnector, camera_lost
-from badminton_tracker.referee.screen_split import split_screen
+from badminton_tracker.referee.screen_split import WindowPlace, screen_area, split_places
+from badminton_tracker.referee.window_placer import PLACE_TIMES_MS, mac_place, placement_line
 from badminton_tracker.referee.window_title import window_title
 from badminton_tracker.services.bus import NO_REDIS_MESSAGE
-from badminton_tracker.services.events import KEYS, SCORE_KEY, key_event, landing_event
+from badminton_tracker.services.events import CAMERA_SHOWN, KEYS, SCORE_KEY, key_event, landing_event
 from badminton_tracker.services.score_follower import ScoreFollower
 
 CALIBRATE_WINDOW = "Calibrate the court"
@@ -245,6 +246,7 @@ class DetectorApp:
         self.camera_shown = False
         self.camera_place, _ = self.split_places()
         self.window_size = (self.camera_place.width, self.camera_place.height)
+        self.placing_started = False  # placed through macOS after the first frame
         # A game may already be going, if the game service started first.
         latest = bus.load(SCORE_KEY)
         if latest is not None:
@@ -254,11 +256,9 @@ class DetectorApp:
     def split_places(self):
         """Camera on the left two thirds, the game service's scoreboard on the rest, full height.
 
-        The height is the usable screen height, so the windows sit
-        between the menu bar and the Dock."""
-        screen_w = self.root.winfo_screenwidth()
-        screen_h = min(self.root.winfo_screenheight(), self.root.wm_maxsize()[1])
-        return split_screen(screen_w, screen_h)
+        The windows sit between the menu bar and the Dock, with the title
+        bar counted in the height (see screen_split.py)."""
+        return split_places(screen_area(self.root))
 
     def open_camera_window(self):
         # Drag the window to any size. The picture is padded with black to
@@ -267,6 +267,24 @@ class DetectorApp:
         cv2.resizeWindow(self.window, self.camera_place.width, self.camera_place.height)
         cv2.moveWindow(self.window, self.camera_place.x, self.camera_place.y)
         self.camera_shown = True
+
+    def place_camera_window(self, first=False, report=False):
+        """The left two thirds of the screen, full height, through macOS when it can.
+        report: print where it is."""
+        if self.full_screen or not self.running or not self.camera_shown:
+            return
+        area = screen_area(self.root)
+        self.camera_place = split_places(area)[0]
+        place = self.camera_place
+        cv2.resizeWindow(self.window, place.width, place.height)
+        cv2.moveWindow(self.window, place.x, place.y)
+        got = mac_place(self.window, place, area, activate=first)
+        how = "macOS"
+        if got is None:  # not a Mac: OpenCV placed it
+            got = WindowPlace(*cv2.getWindowImageRect(self.window))
+            how = "OpenCV"
+        if report:
+            print(placement_line("Camera window", place, got, area, how))
 
     def run(self):
         self.root.after(1, self.tick)
@@ -337,6 +355,7 @@ class DetectorApp:
             return
         self.camera_place, _ = self.split_places()
         self.open_camera_window()
+        self.root.after(PLACE_TIMES_MS[0], lambda: self.place_camera_window(first=True))
 
     def frame_time(self):
         """Seconds. A video uses its own clock, so it scores the same
@@ -558,7 +577,9 @@ class DetectorApp:
         landing = self.referee.last_landing
         stop_to_call_s = self.clock_now() - landing.stopped_at
         print("  " + describe_timings(landing.time - landing.stopped_at, self.look_back_seconds, stop_to_call_s))
-        self.bus.add_landing(landing_event(call, landing.time, stop_to_call_s))
+        # Where it stopped, in court metres, is only for the match history and report.
+        spot_m = pixel_to_court(self.referee.homography, landing.spot)
+        self.bus.add_landing(landing_event(call, landing.time, stop_to_call_s, spot_m))
 
     def current_window_size(self):
         """The camera window's picture area in points, after any dragging."""
@@ -587,6 +608,19 @@ class DetectorApp:
                 label(image, text, (round(10 * ui), round(10 * ui)), size=TEXT_SIZE,
                       colour=YELLOW, thickness=TEXT_THICKNESS, ui_scale=ui)
         cv2.imshow(self.window, image)
+        if not self.placing_started:
+            self.camera_window_opened()
+
+    def camera_window_opened(self):
+        """After the first frame: places the camera window a few times while
+        macOS settles, and tells the game service, so its scoreboard window
+        comes to the front next to it."""
+        self.placing_started = True
+        last = len(PLACE_TIMES_MS) - 1
+        for number, wait_ms in enumerate(PLACE_TIMES_MS):
+            self.root.after(wait_ms, lambda first=number == 0, report=number == last:
+                            self.place_camera_window(first, report))
+        self.bus.publish(KEYS, key_event(CAMERA_SHOWN, SENDER))
 
     def draw_overlay(self, image, fit, detections, court_lines_shown=True):
         """Faint person boxes, court lines, contact dot, detection box with its

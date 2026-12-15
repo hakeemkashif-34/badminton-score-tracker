@@ -42,3 +42,11 @@ runs/
 *.tfvars
 *.tfplan
 crash.log
+
+# Secrets: the Claude API key lives in .env on this Mac, never in git
+.env
+
+# The BWF Laws of Badminton PDF, its index and the embedding model
+rules/*.pdf
+rules/index/
+rules/models/

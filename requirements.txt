@@ -6,4 +6,12 @@ redis>=5.0
 pyyaml>=6.0
 prometheus-client>=0.20
 boto3>=1.34
+grpcio>=1.86.1
+protobuf>=7.35.1
+anthropic>=2.21.0
+fastembed>=0.7
+pypdf>=5.0
+zeroconf>=0.154
+segno>=1.6
 pyobjc-framework-AVFoundation>=10.0; sys_platform == "darwin"
+pyobjc-framework-Cocoa>=10.0; sys_platform == "darwin"

@@ -1,0 +1,32 @@
+// A match: the final score and every call, in order.
+// The game service builds it, the match history service keeps it in
+// DynamoDB, and the rules service turns it into a match report.
+syntax = "proto3";
+
+package badminton;
+
+message Match {
+  string match_id = 1;       // set by the match history service
+  string date = 2;           // when the game started, e.g. 2026-12-12T21:53:57
+  bool replay = 3;           // a --video replay, not a live game
+  string first_server = 4;   // A or B
+  int32 score_a = 5;
+  int32 score_b = 6;
+  string winner = 7;         // A, B, or empty if nobody reached 21
+  bool game_over = 8;
+  repeated Rally rallies = 9;
+  string recording = 10;     // S3 path of the recording, if it was uploaded
+}
+
+// One point.
+message Rally {
+  int32 number = 1;
+  string winner = 2;   // who won the rally: A or B
+  string source = 3;   // landing (a call) or key (A or B pressed)
+  string call = 4;     // IN or OUT; empty for a key
+  string side = 5;     // whose half it stopped on, or was nearest to if OUT
+  bool has_spot = 6;   // x_m and y_m are known
+  double x_m = 7;      // where it stopped, in court metres (see court/geometry.py)
+  double y_m = 8;
+  string line = 9;     // the line it went past if OUT: back line, far sideline...
+}

@@ -16,7 +16,14 @@ var page []byte
 var upgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 
 func newMux(hub *Hub) http.Handler {
+	return newMuxWith(hub, Extras{})
+}
+
+// newMuxWith also serves the ask box and match report (see rules.go).
+func newMuxWith(hub *Hub, extras Extras) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/ask", askHandler(extras))
+	mux.HandleFunc("/api/report", reportHandler(extras))
 	mux.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)

@@ -1,0 +1,8 @@
+# Redis, the Go scoreboard, the Go match history service and the rules service.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - redis.yaml
+  - scoreboard.yaml
+  - match-history.yaml
+  - rules.yaml

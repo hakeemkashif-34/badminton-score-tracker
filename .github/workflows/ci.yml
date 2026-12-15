@@ -1,7 +1,8 @@
 # Tests on every push and pull request. On every merge to main, after the
 # tests pass, the Go scoreboard image is pushed to GitHub Container Registry:
 #   ghcr.io/<owner>/badminton-scoreboard
-# No AWS keys here: CI never touches AWS.
+# No AWS or Claude keys here: CI never touches AWS or the Claude API. The
+# match history tests use DynamoDB Local, and Claude is faked in the tests.
 name: CI
 
 on:
@@ -25,17 +26,24 @@ jobs:
           --health-interval 2s
           --health-timeout 3s
           --health-retries 30
+      # The match history tests save matches through the Go service into DynamoDB Local.
+      dynamodb:
+        image: amazon/dynamodb-local:2.6.1
+        ports:
+          - 8000:8000
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
-      # The end-to-end tests also run the Go scoreboard server.
+      # The end-to-end tests also run the Go scoreboard server and match history service.
       - uses: actions/setup-go@v6
         with:
           go-version-file: scoreboard_server/go.mod
-          cache-dependency-path: scoreboard_server/go.sum
+          cache-dependency-path: |
+            scoreboard_server/go.sum
+            match_history/go.sum
       - name: Install OpenCV's system library
         run: sudo apt-get update && sudo apt-get install -y libgl1
       - name: Install Python packages
@@ -49,6 +57,14 @@ jobs:
 
   go-tests:
     runs-on: ubuntu-latest
+    services:
+      # The match history service's DynamoDB tests.
+      dynamodb:
+        image: amazon/dynamodb-local:2.6.1
+        ports:
+          - 8000:8000
+    env:
+      DYNAMODB_ENDPOINT: http://localhost:8000
     defaults:
       run:
         working-directory: scoreboard_server
@@ -57,8 +73,15 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: scoreboard_server/go.mod
-          cache-dependency-path: scoreboard_server/go.sum
-      - name: Run the Go tests
+          cache-dependency-path: |
+            scoreboard_server/go.sum
+            match_history/go.sum
+      - name: Run the scoreboard server's Go tests
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Run the match history service's Go tests
+        working-directory: match_history
         run: |
           go vet ./...
           go test ./...
