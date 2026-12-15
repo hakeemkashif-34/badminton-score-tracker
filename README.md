@@ -60,7 +60,7 @@ The app is now split into separate services that talk through Redis, and the liv
 python run_game.py
 ```
 
-3. The terminal prints the phone address, for example `Phone scoreboard: open http://192.168.1.23:8080 on your phone`. Open it on a phone on the same Wi-Fi as the Mac.
+3. A small window on the Mac shows the link to open on a phone on the same Wi-Fi, `http://badminton.local`, and a QR code to scan with the phone camera. The terminal prints the link too. The name is published with Bonjour (mDNS), and the scoreboard is also on port 80 so the link needs no port. If port 80 is in use the link is `http://badminton.local:8080`, and if Bonjour doesn't work on the network it's the Mac's IP address, for example `http://192.168.1.23:8080`. The QR code always opens the IP address link. Closing the window doesn't stop the game.
 4. Press F to flip the coin and play.
 5. Press Esc in either window to shut everything down, including the Docker containers.
 
@@ -148,7 +148,7 @@ python run_game.py --upload
 3. For each question, the closest chunks are found and only those are sent to the Claude API, which answers from them and names the law it used. The law is checked, and shown in the terminal, but not on the phone.
 4. If the rulebook doesn't cover it, or Claude names a law it wasn't given, the answer is "The rulebook doesn't cover this" instead of a guess.
 
-On the phone, tap "Rules" in the bottom right corner to open the "Ask the rules" box, and tap it again to close it. Type the question, or tap the mic to ask by voice where the browser allows it (browsers only allow the mic on https pages, so on the plain http scoreboard it stays hidden). The answer is shown as Question, Answer (short and direct) and Why (1 or 2 sentences).
+On the phone, tap "Rules" in the bottom right corner to open the "Ask the rules" box just above it, and tap it again to close it. The scores shrink to make room, so the box never covers them or the serve message. Type the question, or tap the mic to ask by voice where the browser allows it (browsers only allow the mic on https pages, so on the plain http scoreboard it stays hidden). The answer is shown as Question, Answer (short and direct) and Why (1 or 2 sentences).
 
 Or ask from the terminal:
 
@@ -162,9 +162,9 @@ The API key is read from `ANTHROPIC_API_KEY`, exported or in a `.env` file in th
 
 When a game ends, the phone page shows a "View Report" button. Tapping it shows the "🏸 Match Report" on its own, without the scoreboard, and without the final score. From top to bottom:
 
-1. A court map with every landing as a dot, green for IN and red for OUT, with each player's half labelled.
-2. For each player: points won by landing it IN and because the other player hit it OUT, points lost by hitting it OUT, and the longest run of points in a row.
-3. A summary in plain words: close or one-sided, finished or not, the run that changed the game, and anything that stands out, like a lot of OUT shots. Claude writes it from the stats only, without the score. If it gives the score, a number that isn't in the stats, or a list of numbers, a plain summary is shown instead.
+1. A court map, sideways, with every landing as a dot, green for IN and red for OUT, and each player's half labelled.
+2. For each player: points won (by landing it IN, and because the opponent hit it OUT), points lost (by hitting it out of bounds, and because the opponent landed it IN on their side), and the longest streak of points.
+3. An "AI Summary" in plain words: close or one-sided, finished or not, the run that changed the game, and anything that stands out, like a lot of OUT shots. Claude writes it from the stats only, without the score. If it gives the score, a number that isn't in the stats, or a list of numbers, or there's no API key, a plain summary is shown instead, headed "Summary".
 
 ### Match history in DynamoDB
 

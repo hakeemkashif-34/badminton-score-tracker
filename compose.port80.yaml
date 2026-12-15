@@ -1,0 +1,6 @@
+services:
+  # Added by run_game.py only when port 80 is free on the Mac, so the phone
+  # can open http://badminton.local without a port.
+  scoreboard:
+    ports:
+      - "80:8080"

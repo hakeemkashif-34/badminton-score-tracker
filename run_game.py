@@ -15,6 +15,10 @@ the recording's S3 path to the saved match. Off by default.
 With --k8s, the services in Docker run in Kubernetes (kind) instead.
 With --no-dashboard, Prometheus and Grafana aren't started.
 
+A small window shows the link to open on the phone, http://badminton.local
+(published with Bonjour, with the IP address link as a fallback), and a
+QR code. Closing it doesn't stop the game.
+
 Esc (End game) in either window ends the game, and so does the end of a
 --video replay: the match is saved to the match history, and the phone
 shows a View Report button until you press Enter here, which stops
@@ -36,6 +40,8 @@ from pathlib import Path
 
 from badminton_tracker.claude_api import load_env_file
 from badminton_tracker.cloud.storage import newest_recording_since
+from badminton_tracker.phone_link.bonjour import advertise
+from badminton_tracker.phone_link.links import phone_links, port_is_free
 from badminton_tracker.services.output import print_line_by_line
 
 print_line_by_line()
@@ -86,16 +92,12 @@ def should_show_report(detector_returncode):
     return detector_returncode == 0
 
 
-def phone_url(host_ip):
-    return f"http://{host_ip or 'localhost'}:{PHONE_PORT}"
-
-
 END_GAME_MESSAGE = "Esc = End game, in either window: saves the match and shows the report on the phone."
 
 
-def report_message(host_ip):
+def report_message(link):
     return ("End game: the match is saved.\n"
-            f"Match report: tap View Report on the phone scoreboard, {phone_url(host_ip)}\n"
+            f"Match report: tap View Report on the phone scoreboard, {link}\n"
             "Press Enter here when you're done to stop everything.")
 
 
@@ -201,6 +203,33 @@ def game_service_args(detector_args):
     return ["--replay"] if is_replay(detector_args) else []
 
 
+def compose_files(port_80):
+    """compose.port80.yaml adds port 80, so the phone link needs no port."""
+    files = ["-f", "compose.yaml"]
+    return files + ["-f", "compose.port80.yaml"] if port_80 else files
+
+
+def link_window_command(links):
+    command = [PYTHON, "-m", "badminton_tracker.phone_link.window", "--shown", links.shown, "--qr", links.qr]
+    return command + ["--fallback", links.fallback] if links.fallback else command
+
+
+def start_link_window(links, popen=subprocess.Popen):
+    """The start-up window with the phone link and QR code. It is its own
+    program, so closing it doesn't stop the game. None if it can't open."""
+    try:
+        return popen(link_window_command(links), cwd=FOLDER)
+    except OSError as error:
+        print(f"Couldn't open the phone link window: {error}")
+        return None
+
+
+def print_phone_links(links):
+    print(f"Phone scoreboard: open {links.shown} on your phone (same Wi-Fi as this Mac)")
+    if links.fallback:
+        print(f"If that doesn't open, use {links.fallback}")
+
+
 def docker_compose(*args, **kwargs):
     return subprocess.run(["docker", "compose", *args], cwd=FOLDER, **kwargs)
 
@@ -208,12 +237,14 @@ def docker_compose(*args, **kwargs):
 class ComposeServices:
     """Redis, the scoreboard, match history, rules service and dashboard in Docker Compose."""
 
-    def __init__(self, dashboard, host_ip):
+    def __init__(self, dashboard, host_ip, port_80=False):
         self.profile = compose_args(dashboard)
+        self.files = compose_files(port_80)
         self.environment = dict(os.environ, HOST_IP=host_ip)
 
     def start(self):
-        return docker_compose(*self.profile, "up", "-d", "--build", "--wait", env=self.environment).returncode == 0
+        return docker_compose(*self.files, *self.profile, "up", "-d", "--build", "--wait",
+                              env=self.environment).returncode == 0
 
     def follow_scoreboard_log(self):
         # The Go server prints the address to open on the phone.
@@ -222,7 +253,7 @@ class ComposeServices:
 
     def stop(self):
         # The profile is always given, so the dashboard stops too if it is running.
-        docker_compose(*compose_args(True), "down", "--volumes", env=self.environment)
+        docker_compose(*self.files, *compose_args(True), "down", "--volumes", env=self.environment)
 
 
 def start(script, *args):
@@ -273,6 +304,8 @@ def main():
     load_env_file()  # ANTHROPIC_API_KEY from .env, for the rules service
     started = time.time()
     host_ip = local_network_address()
+    # Port 80 lets the phone link be http://badminton.local. kind keeps 8080.
+    port_80 = not options.k8s and port_is_free(80)
     what = "the services" + ("" if options.dashboard else " (no dashboard)")
     if options.k8s:
         from badminton_tracker.cluster.kind import KindCluster
@@ -280,14 +313,16 @@ def main():
         services = KindCluster(dashboard=options.dashboard)
         print(f"Starting {what} in Kubernetes (kind)...")
     else:
-        services = ComposeServices(options.dashboard, host_ip)
+        services = ComposeServices(options.dashboard, host_ip, port_80)
         print(f"Starting {what} in Docker...")
     if not services.start():
         services.stop()
         sys.exit("The services didn't start. Open Docker Desktop, wait for it to say it's running, and try again.")
     server_log = services.follow_scoreboard_log()
-    if options.k8s:  # in Docker Compose the Go server prints it
-        print(f"Phone scoreboard: open {phone_url(host_ip)} on your phone")
+    bonjour = advertise(host_ip, 80 if port_80 else PHONE_PORT)
+    links = phone_links(host_ip, bonjour is not None, port_80)
+    print_phone_links(links)
+    link_window = start_link_window(links)
     if options.dashboard:
         print(dashboard_message())
     print(END_GAME_MESSAGE)
@@ -300,8 +335,12 @@ def main():
             if s3_path:
                 attach_recording_to_match(s3_path)
         if should_show_report(detector_returncode):
-            wait_for_enter(report_message(host_ip) + "\n")
+            wait_for_enter(report_message(links.shown) + "\n")
     finally:
+        if link_window is not None and link_window.poll() is None:
+            link_window.terminate()
+        if bonjour is not None:
+            bonjour.close()
         server_log.terminate()
         print("Stopping the services...")
         services.stop()

@@ -11,4 +11,6 @@ protobuf>=7.35.1
 anthropic>=2.21.0
 fastembed>=0.7
 pypdf>=5.0
+zeroconf>=0.154
+segno>=1.6
 pyobjc-framework-AVFoundation>=10.0; sys_platform == "darwin"

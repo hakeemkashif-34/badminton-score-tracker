@@ -16,67 +16,67 @@
   * { box-sizing: border-box; margin: 0; }
   html, body { background: #000; color: #fff; font-family: -apple-system, Helvetica, sans-serif; }
   body { padding: 4vmin; padding-top: max(4vmin, env(safe-area-inset-top)); }
-  /* The scoreboard fills the screen, with room at the bottom for the Rules button. */
-  .scoreboard { height: calc(100svh - 8vmin - 52px); min-height: 300px; display: flex; flex-direction: column; gap: 3vmin; }
+  /* The scoreboard fills the screen. The rules box and the Rules button take their own
+     room at the bottom, and the scores shrink to fit what's left: nothing is laid over them. */
+  .scoreboard { height: calc(100svh - 8vmin); min-height: 300px; display: flex; flex-direction: column; gap: 3vmin; }
   .scoreboard[hidden] { display: none; }
-  .cards { flex: 1; display: flex; gap: 3vmin; }
+  .cards { flex: 1; min-height: 0; display: flex; gap: 3vmin; }
   .card {
-    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    flex: 1; min-height: 0; overflow: hidden; container-type: size;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
     background: var(--panel); border: 0.6vmin solid var(--border); border-radius: 3vmin; position: relative;
   }
   .card.A { border-color: color-mix(in srgb, var(--a) 45%, var(--panel)); }
   .card.B { border-color: color-mix(in srgb, var(--b) 45%, var(--panel)); }
   .card.A.lit { border-color: var(--a); box-shadow: 0 0 4vmin color-mix(in srgb, var(--a) 50%, transparent); background: color-mix(in srgb, var(--a) 10%, var(--panel)); }
   .card.B.lit { border-color: var(--b); box-shadow: 0 0 4vmin color-mix(in srgb, var(--b) 50%, transparent); background: color-mix(in srgb, var(--b) 10%, var(--panel)); }
-  .name { font-weight: 700; font-size: 6vmin; letter-spacing: 0.05em; }
+  .name { font-weight: 700; font-size: min(6vmin, 11cqh); letter-spacing: 0.05em; }
   .A .name { color: var(--a); }
   .B .name { color: var(--b); }
-  .points { font-weight: 700; font-size: 32vmin; line-height: 1; font-variant-numeric: tabular-nums; }
+  /* As big as the card allows: cq units are the card's own size. */
+  .points { font-weight: 700; font-size: min(60cqh, 50cqw); line-height: 1; font-variant-numeric: tabular-nums; }
   .badge {
-    visibility: hidden; margin-top: 2vmin; padding: 1vmin 3vmin; border-radius: 99px;
-    font-weight: 700; font-size: 3.5vmin; color: #000;
+    visibility: hidden; margin-top: min(2vmin, 3cqh); padding: min(1vmin, 1.5cqh) 3vmin; border-radius: 99px;
+    font-weight: 700; font-size: min(3.5vmin, 7cqh); color: #000;
   }
   .A .badge { background: var(--a); }
   .B .badge { background: var(--b); }
   .lit .badge { visibility: visible; }
+  /* Always one line: fitMessage() makes the text smaller if it doesn't fit. */
   .message {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 3vmin;
-    padding: 4vmin; text-align: center; font-weight: 700; font-size: 5.5vmin;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 3vmin; flex: none;
+    padding: 3.5vmin 3vmin; text-align: center; font-weight: 700; font-size: 5.5vmin;
+    white-space: nowrap; overflow: hidden;
   }
   .message.A { color: var(--a); }
   .message.B { color: var(--b); }
-  .game-label {
-    align-self: center; padding: 0.6vmin 2.5vmin; border: 1px solid var(--muted); border-radius: 99px;
-    color: var(--muted); font-weight: 700; font-size: 3.5vmin; letter-spacing: 0.15em;
+  /* The LIVE / REPLAY label and the Rules button look the same. */
+  .pill {
+    font-size: 16px; font-weight: 700; padding: 9px 18px; border-radius: 99px;
+    border: 1px solid var(--border); background: #1b1b21; color: #fff; flex: none;
   }
+  .game-label { align-self: center; }
   .game-label[hidden] { display: none; }
   .status { text-align: center; color: var(--muted); font-size: 3.5vmin; min-height: 1.2em; }
   .status:empty { display: none; }
   /* On a phone held upright, the cards go one above the other, so the scores can be bigger. */
   @media (orientation: portrait) {
     .cards { flex-direction: column; }
-    .points { font-size: min(50vw, 21svh); }
   }
 
-  /* The Rules button, bottom right. It opens and closes the rules box. */
-  .rules-button {
-    position: fixed; right: 4vmin; bottom: max(4vmin, env(safe-area-inset-bottom)); z-index: 3;
-    font-size: 17px; font-weight: 700; padding: 11px 20px; border-radius: 99px;
-    border: 1px solid var(--border); background: #1b1b21; color: #fff;
-  }
+  /* The Rules button, bottom right. It opens and closes the rules box just above it. */
+  .bottom-row { display: flex; justify-content: flex-end; flex: none; padding-bottom: env(safe-area-inset-bottom); }
+  .rules-button { margin-left: auto; }
   .rules-button[aria-expanded="true"] { background: #fff; color: #000; }
   .rules-button[hidden] { display: none; }
 
   /* Ask the rules: hidden until the Rules button is tapped */
   .ask {
-    position: fixed; left: 4vmin; right: 4vmin; z-index: 2;
-    bottom: calc(max(4vmin, env(safe-area-inset-bottom)) + 58px);
-    max-height: calc(100svh - 8vmin - 70px); overflow-y: auto;
-    background: #121217; border: 1px solid var(--border); border-radius: 18px; padding: 16px;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+    flex: none; max-height: 46svh; overflow-y: auto;
+    background: #121217; border: 1px solid var(--border); border-radius: 18px; padding: 14px 16px;
   }
   .ask[hidden] { display: none; }
-  .ask h2 { font-size: 19px; margin-bottom: 12px; }
+  .ask h2 { font-size: 18px; margin-bottom: 10px; }
   .ask form { display: flex; gap: 8px; }
   .ask input {
     flex: 1; min-width: 0; font-size: 17px; padding: 11px 12px; border-radius: 12px;
@@ -118,8 +118,8 @@
     border-radius: 20px; padding: 16px; margin-bottom: 14px;
   }
   .report-card h2 { font-size: 20px; font-weight: 800; margin-bottom: 10px; }
-  .map-card { padding: 10px 6px 12px; }
-  .report svg { display: block; margin: 0 auto; width: 100%; max-width: calc(68svh * 9.18 / 18.4); height: auto; }
+  .map-card { padding: 10px 2px 12px; }
+  .report svg { display: block; width: 100%; height: auto; }
   .legend { display: flex; gap: 22px; justify-content: center; font-size: 16px; font-weight: 700; color: #fff; margin-top: 6px; }
   .legend span::before { content: ""; display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
   .legend .in::before { background: #2ecc71; }
@@ -133,8 +133,10 @@
   .player-stats.B h3 { color: var(--b); }
   .stat { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #24242b; font-size: 18px; color: #fff; }
   .stat:last-child { border-bottom: 0; }
+  .stat.streak { margin-top: 4px; font-weight: 700; }
   .stat b { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .stat.head { font-weight: 700; border-bottom: 0; padding-bottom: 2px; }
+  .stat.head:not(:nth-child(2)) { margin-top: 4px; padding-top: 12px; }
   .stat.sub { padding-left: 16px; font-size: 17px; color: #ececf1; }
   .stat.sub span::before { content: "• "; color: #8f8fa0; }
   .summary-text { font-size: 18px; line-height: 1.55; color: #fff; }
@@ -144,7 +146,7 @@
 </head>
 <body>
   <main class="scoreboard">
-  <div class="game-label" id="game-label" hidden></div>
+  <div class="game-label pill" id="game-label" hidden></div>
   <div class="cards">
     <div class="card A" id="card-A">
       <div class="name">PLAYER A</div>
@@ -160,10 +162,6 @@
   <div class="message" id="message">Waiting for the coin toss</div>
   <button class="view-report" id="view-report" type="button" hidden>View Report</button>
   <div class="status" id="status">Connecting…</div>
-  </main>
-
-  <button class="rules-button" id="rules-button" type="button" aria-controls="ask" aria-expanded="false">Rules</button>
-
   <section class="ask" id="ask" hidden>
     <h2>Ask the rules</h2>
     <form id="ask-form">
@@ -180,6 +178,10 @@
       <div class="part" id="why-part"><h3>Why</h3><div class="why" id="answer-why"></div></div>
     </div>
   </section>
+  <div class="bottom-row">
+    <button class="rules-button pill" id="rules-button" type="button" aria-controls="ask" aria-expanded="false">Rules</button>
+  </div>
+  </main>
 
   <section class="report" id="report" hidden>
     <div class="report-top">
@@ -189,12 +191,12 @@
     <div class="report-loading" id="report-loading">Getting the report…</div>
     <div id="report-body" hidden>
       <div class="report-card map-card">
-        <svg id="court-map" viewBox="-2 -2.5 9.18 18.4" role="img" aria-label="Where every shuttle landed"></svg>
+        <svg id="court-map" viewBox="-1.45 -2.5 16.3 9.13" role="img" aria-label="Where every shuttle landed"></svg>
         <div class="legend"><span class="in">IN</span><span class="out">OUT</span></div>
       </div>
       <div class="stats" id="report-stats"></div>
       <div class="report-card">
-        <h2>Summary</h2>
+        <h2 id="report-summary-heading">AI Summary</h2>
         <p class="summary-text" id="report-summary"></p>
       </div>
     </div>
@@ -206,6 +208,19 @@
   function gameLabel(event) {
     return event.replay ? "REPLAY" : "LIVE";
   }
+
+  // The message stays on one line: smaller text if it doesn't fit.
+  function fitMessage() {
+    const message = document.getElementById("message");
+    message.style.fontSize = "";
+    let size = parseFloat(getComputedStyle(message).fontSize);
+    while (message.scrollWidth > message.clientWidth && size > 10) {
+      size -= 0.5;
+      message.style.fontSize = size + "px";
+    }
+  }
+
+  window.addEventListener("resize", fitMessage);
 
   function show(event) {
     document.getElementById("game-label").textContent = gameLabel(event);
@@ -231,6 +246,7 @@
     } else {
       message.textContent = `${NAMES[event.server]} serves from the ${event.serving_side} side`;
     }
+    fitMessage();
   }
 
   // ----- Ask the rules: the Rules button opens and closes the box -----
@@ -361,46 +377,33 @@
     return element;
   }
 
-  // The court stands upright on the phone, so it can be bigger: Player A's half
-  // on top, Player B's below, and the camera side on the left.
-  // A spot (x along the court, y across it, in metres) goes to the map at:
-  function at(x, y) {
-    return { left: COURT.width - y, top: x };
-  }
-
+  // The court lies sideways, left to right: Player A's half on the left, Player B's on the right.
+  // A spot is x metres along the court and y metres across it.
   function courtLine(map, x1, y1, x2, y2) {
-    const from = at(x1, y1), to = at(x2, y2);
-    map.append(svg("line", { x1: from.left, y1: from.top, x2: to.left, y2: to.top, stroke: "rgba(255,255,255,0.35)", "stroke-width": 0.04 }));
-  }
-
-  function half(map, x, colour) {
-    const corner = at(x, COURT.width);
-    map.append(svg("rect", { x: corner.left, y: corner.top, width: COURT.width, height: COURT.net, fill: `color-mix(in srgb, ${colour} 16%, #0c0c0f)` }));
+    map.append(svg("line", { x1, y1, x2, y2, stroke: "rgba(255,255,255,0.35)", "stroke-width": 0.04 }));
   }
 
   function drawCourt(landings) {
     const map = document.getElementById("court-map");
     const { length, width, net } = COURT;
     map.replaceChildren();
-    half(map, 0, "#2F8CFF");
-    half(map, net, "#FF8A1F");
+    map.append(svg("rect", { x: 0, y: 0, width: net, height: width, fill: "color-mix(in srgb, #2F8CFF 16%, #0c0c0f)" }));
+    map.append(svg("rect", { x: net, y: 0, width: net, height: width, fill: "color-mix(in srgb, #FF8A1F 16%, #0c0c0f)" }));
     // The other court lines, faint: short service lines, centre lines, singles sidelines, long service lines.
     for (const x of [net - 1.98, net + 1.98, 0.76, length - 0.76]) courtLine(map, x, 0, x, width);
     courtLine(map, 0, width / 2, net - 1.98, width / 2);
     courtLine(map, net + 1.98, width / 2, length, width / 2);
     for (const y of [0.46, width - 0.46]) courtLine(map, 0, y, length, y);
-    map.append(svg("rect", { x: 0, y: 0, width: width, height: length, fill: "none", stroke: "#fff", "stroke-width": 0.07 }));
-    map.append(svg("line", { x1: -0.25, y1: net, x2: width + 0.25, y2: net, stroke: "#fff", "stroke-width": 0.1, "stroke-dasharray": "0.2 0.12" }));
-    // Each player's half, labelled in bold, above and below the court, clear of the dots.
-    map.append(svg("text", { x: width / 2, y: -1.65, fill: "#2F8CFF", "font-size": 0.72, "font-weight": 700, "text-anchor": "middle", "letter-spacing": 0.05 }, "PLAYER A"));
-    map.append(svg("text", { x: width / 2, y: length + 2.15, fill: "#FF8A1F", "font-size": 0.72, "font-weight": 700, "text-anchor": "middle", "letter-spacing": 0.05 }, "PLAYER B"));
-    map.append(svg("text", { x: -1.72, y: net, fill: "#a8a8b3", "font-size": 0.4, "text-anchor": "middle", transform: `rotate(-90 -1.72 ${net})` }, "camera side"));
+    map.append(svg("rect", { x: 0, y: 0, width: length, height: width, fill: "none", stroke: "#fff", "stroke-width": 0.07 }));
+    map.append(svg("line", { x1: net, y1: -0.25, x2: net, y2: width + 0.25, stroke: "#fff", "stroke-width": 0.1, "stroke-dasharray": "0.2 0.12" }));
+    // Each player's half, labelled in bold above it, clear of the dots.
+    map.append(svg("text", { x: net / 2, y: -1.6, fill: "#2F8CFF", "font-size": 0.8, "font-weight": 700, "text-anchor": "middle", "letter-spacing": 0.04 }, "PLAYER A"));
+    map.append(svg("text", { x: net * 1.5, y: -1.6, fill: "#FF8A1F", "font-size": 0.8, "font-weight": 700, "text-anchor": "middle", "letter-spacing": 0.04 }, "PLAYER B"));
     for (const landing of landings) {
       // Shots far outside still show, at the edge of the map.
       const x = Math.min(Math.max(landing.x_m, -1.2), length + 1.2);
       const y = Math.min(Math.max(landing.y_m, -1.2), width + 1.2);
-      const spot = at(x, y);
-      map.append(svg("circle", { cx: spot.left, cy: spot.top, r: 0.2, fill: landing.call === "IN" ? "#2ecc71" : "#ff4d4d", stroke: "#000", "stroke-width": 0.04 }));
+      map.append(svg("circle", { cx: x, cy: y, r: 0.2, fill: landing.call === "IN" ? "#2ecc71" : "#ff4d4d", stroke: "#000", "stroke-width": 0.04 }));
     }
   }
 
@@ -418,17 +421,22 @@
     return row;
   }
 
-  function playerCard(player, stats) {
+  function playerCard(player, stats, opponent) {
     const card = document.createElement("div");
     card.className = "report-card player-stats " + player;
     const name = document.createElement("h3");
     name.textContent = NAMES[player];
-    card.append(name, statRow("Points won", undefined, "head"),
+    card.append(name,
+      statRow("Points won", undefined, "head"),
       statRow("by landing it IN", stats.won_by_landing_in, "sub"),
-      statRow("because the other player hit it OUT", stats.won_by_opponent_out, "sub"));
+      statRow("because the opponent hit it OUT", stats.won_by_opponent_out, "sub"));
     if (stats.won_by_key) card.append(statRow("given with a key press", stats.won_by_key, "sub"));
-    card.append(statRow("Points lost by hitting it OUT", stats.lost_by_hitting_out),
-      statRow("Longest run of points in a row", stats.longest_run));
+    // Points lost are the opponent's points won, seen from this side.
+    card.append(statRow("Points lost", undefined, "head"),
+      statRow("by hitting it out of bounds", stats.lost_by_hitting_out, "sub"),
+      statRow("because the opponent landed it IN on your side", opponent.won_by_landing_in, "sub"));
+    if (opponent.won_by_key) card.append(statRow("given to the opponent with a key press", opponent.won_by_key, "sub"));
+    card.append(statRow("Longest streak of points", stats.longest_run, "streak"));
     return card;
   }
 
@@ -438,14 +446,15 @@
     if (report === null) return;
     drawCourt(report.landings);
     document.getElementById("report-stats").replaceChildren(
-      playerCard("A", report.player_a), playerCard("B", report.player_b));
+      playerCard("A", report.player_a, report.player_b), playerCard("B", report.player_b, report.player_a));
+    // "AI Summary" only when Claude wrote it. Without a key, the plain summary is shown.
+    document.getElementById("report-summary-heading").textContent = report.summary_from_ai ? "AI Summary" : "Summary";
     document.getElementById("report-summary").textContent = report.summary;
   }
 
   function openReport(open) {
     document.getElementById("report").hidden = !open;
     document.querySelector(".scoreboard").hidden = open;
-    rulesButton.hidden = open;
     if (open) {
       setRulesOpen(false);
       showReport();
