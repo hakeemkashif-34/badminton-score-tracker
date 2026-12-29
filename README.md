@@ -237,8 +237,3 @@ docker run -d -p 8000:8000 amazon/dynamodb-local
 ```
 
 CI runs it too, with the Go tests of both Go services.
-
-## Known limitations
-
-1. The detector was trained on one floor (my basement). On a real court with many painted lines, it needs new photos from that court to be retrained.
-2. `--k8s` hasn't been run on my Mac yet.
