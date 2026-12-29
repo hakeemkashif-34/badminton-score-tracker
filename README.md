@@ -1,5 +1,10 @@
 # 🏸 Badminton Score Tracker
 
+<p align="center">
+  <img src="docs/images/live-game.png" width="800" alt="The live camera view of a badminton game with the court lines drawn in green, next to the scoreboard">
+</p>
+<p align="center"><em>The live camera view with the court lines, next to the scoreboard.</em></p>
+
 [![CI](https://github.com/hakeemkashif-34/badminton-score-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/hakeemkashif-34/badminton-score-tracker/actions/workflows/ci.yml)
 
 An iPhone watches a singles game, the laptop decides who won each rally, then tracks the score and who serves from which side.
