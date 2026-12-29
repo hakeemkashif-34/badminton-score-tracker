@@ -1,8 +1,17 @@
+<p align="center">
+  <img src="docs/live-game.png" alt="The live camera view with the court lines, next to the scoreboard">
+</p>
+<p align="center"><em>The live camera view with the court lines, next to the scoreboard.</em></p>
+
 # 🏸 Badminton Score Tracker
 
 [![CI](https://github.com/hakeemkashif-34/badminton-score-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/hakeemkashif-34/badminton-score-tracker/actions/workflows/ci.yml)
 
 An iPhone watches a singles game, the laptop decides who won each rally, then tracks the score and who serves from which side.
+
+<p align="center">
+  <img src="docs/overview.png" width="700" alt="Overview: an iPhone on a tripod films 2 players, and the laptop shows and speaks the score">
+</p>
 
 ## 🎬 Demo
 
@@ -56,6 +65,9 @@ https://github.com/user-attachments/assets/4e336baf-8752-46cd-8564-938ab48a7f5c
 
 The detector, calibration, rules engine and voice now score a live game by themselves: once the shuttle sits still for 1 second, the app calls IN or OUT and which half, awards the point and says the score. I retrained the detector on 816 labelled photos (135 boxed by hand, the other 681 pre-labelled by the model and checked by me), and it passed a 10-out-of-10 landing spot test covering IN and OUT on both halves.
 
+1. Final model: found 52 of 52 test shuttles, with precision 0.94, recall 0.99 and mAP50 0.99.
+2. Live speed: 13 to 18 frames per second on a MacBook Air M1 with 8 GB, and about 1 second from the shuttle stopping to the call.
+
 ![Labelling screen](https://github.com/user-attachments/assets/75324c1e-b513-4d40-9124-c151160a818c)
 
 ![10-spot test plan](https://github.com/user-attachments/assets/4b199d48-0a12-496e-a522-0c2ffa240240)
@@ -68,6 +80,8 @@ The app is now split into separate services that talk through Redis, and the liv
 2. Game service (Python, on the Mac): scores each landing with the rules engine and sends a score event after every point. It keeps the live game in Redis, so if it restarts it picks up the same score. It also runs the scoreboard window, the voice, the coin toss and the keys.
 3. Scoreboard server (Go, in Docker): pushes each score event to connected phones over WebSockets, and serves the phone scoreboard page.
 4. Redis (in Docker): carries the events between the services and holds the live game state.
+
+Zero regressions: after the split into services, the same recording gave the same 17 of 17 calls.
 
 ### Run a game
 
@@ -130,10 +144,18 @@ python run_cloud_train.py
 The machine powers itself off when training ends, and after 2 hours no matter what. Powering off deletes it. Then download the new model:
 
 ```bash
-python run_download_model.py
+python run_download_model.py --run <id>
 ```
 
+`<id>` is the run to download.
+
 It's saved as `models/shuttle-<run>.pt`. `models/shuttle.pt` is never replaced automatically.
+
+First cloud training run:
+
+1. Setup: AWS g4dn.xlarge with a Tesla T4, 816 photos, image size 960.
+2. Training: 84 epochs in about 20 minutes. It stopped early and kept the best epoch (54).
+3. Result: found 51 of 52 shuttles, with precision 0.91, recall 0.96 and mAP50 0.97. The MacBook model scored higher, so it stayed as the live model.
 
 ### Monitoring dashboard
 
@@ -145,7 +167,7 @@ It's saved as `models/shuttle-<run>.pt`. `models/shuttle.pt` is never replaced a
 
 ## 🤖 Milestone 8: Rules Assistant, Match History, gRPC and Kubernetes
 
-The phone page can now answer rules questions from the official rulebook and shows a match report after each game. Every match is saved in DynamoDB, the services talk over gRPC, and everything in Docker can run in Kubernetes instead. Scoring is the same as Milestone 7: landings still go from the detector to the game service through Redis, and the landing, IN/OUT and timing rules are unchanged.
+The phone page can now answer rules questions from the official rulebook and shows a match report after each game. Every match is saved in DynamoDB, the services talk over gRPC, and everything in Docker can run in Kubernetes instead. Scoring is the same as Milestone 7: landings still go from the detector to the game service through Redis, and the landing, IN/OUT and timing rules are unchanged. The same recording again gave the same 17 of 17 calls.
 
 ### Run a game
 
@@ -206,6 +228,8 @@ All messages are in `proto/`. `proto/generate.sh` remakes the code.
 
 ### Tests
 
+769 Python tests, written before the code, plus Go tests for both Go services.
+
 The match history tests use DynamoDB Local in Docker, never the real AWS account:
 
 ```bash
@@ -213,3 +237,8 @@ docker run -d -p 8000:8000 amazon/dynamodb-local
 ```
 
 CI runs it too, with the Go tests of both Go services.
+
+## Known limitations
+
+1. The detector was trained on one floor (my basement). On a real court with many painted lines, it needs new photos from that court to be retrained.
+2. `--k8s` hasn't been run on my Mac yet.
